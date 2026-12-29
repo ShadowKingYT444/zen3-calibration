@@ -20,7 +20,7 @@ jobs:
   accuracy:
     if: inputs.script == 'irregular.py'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,7 +40,7 @@ jobs:
       matrix:
         slot: ${{ fromJSON(inputs.slots) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,6 +67,7 @@ jobs:
             judgelike) python3 asmsearch.py --timer multi --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             layout) python3 asmsearch.py --layout --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             loose) LOOSE=1 python3 versus.py --any --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            pfs.py) python3 pfs.py --seed "$((SEED*10+SLOT))" --budget "${SECONDS_EACH:-840}" --jobs $JOBS ;;
             any) python3 versus.py --any --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             leaf.py) pip install -q numpy; python3 leaf.py --cpu 0 --seconds "$SECONDS_EACH" --seed "$((SEED*100+SLOT))" --jobs $JOBS --out out/c0 & python3 leaf.py --cpu 2 --seconds "$SECONDS_EACH" --seed "$((SEED*100+50+SLOT))" --jobs $JOBS --out out/c2; wait; rm -rf out/*/build ;;
             exp) pip install -q numpy; python3 leaf.py --exp ;;

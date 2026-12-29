@@ -27,7 +27,7 @@ int main(int c,char**v){
    _exit(bad);}
   int s;waitpid(p,&s,0);ok[i]=WIFEXITED(s)&&WEXITSTATUS(s)==0;}
  ref=get(v[4]);for(int i=0;i<nc;i++)if(ok[i])f[i]=get(v[5+i]);
- int calls=(int)(1.5e6/(2.0*n*n*n/110));if(calls<1)calls=1;double *g=malloc(sizeof(double)*pairs*nc);
+ int calls=(int)((n<=128?5e5:1.5e6)/(2.0*n*n*n/110));if(calls<1)calls=1;double *g=malloc(sizeof(double)*pairs*nc);
  ref(a,b,o,n,n,n);for(int i=0;i<nc;i++)if(ok[i])f[i](a,b,o,n,n,n);
  for(int p=0;p<pairs;p++){for(size_t j=0;j<z;j+=1+(n>256)*7)a[j]=val();
   for(int q=0;q<nc;q++){int i=(q*7+p)%nc;if(nc%7==0)i=(q+p)%nc;if(!ok[i])continue;double t[2]={0,0};

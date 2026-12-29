@@ -23,10 +23,10 @@ acf=open(O/'acc.csv','w');acc=csv.writer(acf);acc.writerow('board id launch m n 
 for L in range(a.launches):                       # whole passes, so a stop still leaves balanced data
     for b,ids in boards.items():
         if time.time()-T0>a.budget: print('budget reached in pass',L,'board',b);break
-        x=ids[:];random.Random(1000*L+b).shuffle(x);rounds={2048:3,1024:8}.get(b,15)
+        x=ids[:];random.Random(1000*L+b+int(os.environ.get("SLOT","0"))*7).shuffle(x);rounds={2048:3,1024:8}.get(b,15)
         env=dict(os.environ);env.pop('ACC',None)
         if L==0: env['ACC']='1'
-        t=sp.run(['taskset','-c',str(a.cpu),B/'multi',str(b),str(rounds),str(7919*(L+11)+b),'4',*[B/f'{i}.so' for i in x]],text=True,capture_output=True,env=env)
+        t=sp.run(['taskset','-c',str(a.cpu),B/'multi',str(b),str(rounds),str(7919*(L+11)+b+int(os.environ.get("SLOT","0"))*100003),'4',*[B/f'{i}.so' for i in x]],text=True,capture_output=True,env=env)
         if t.returncode: print('FAILED',b,L,t.returncode,t.stderr[-300:],flush=True);continue
         for e in t.stderr.splitlines():
             if e.startswith('ACC,'): e=e.split(',');acc.writerow([b,x[int(e[1])],L,*e[2:]])

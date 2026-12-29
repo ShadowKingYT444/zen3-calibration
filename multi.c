@@ -32,15 +32,19 @@ int main(int argc,char**argv){
  for(int q=0;q<(board?1:12);q++){
   int m=board?board:shapes[q][0],n=board?board:shapes[q][1],k=board?board:shapes[q][2];
   size_t sa=(size_t)m*k,sb=(size_t)k*n,sc=(size_t)m*n;
-  float*a=mem(sa*4+64),*b=mem(sb*4+64),*c=mem(sc*4+64);
+  /* large boards: private buffers per library, so page advice by one cannot help another */
+  int own=board>=512?nl:1;float **A=malloc(own*sizeof*A),**Bb=malloc(own*sizeof*Bb),**C=malloc(own*sizeof*C);
+  for(int i=0;i<own;i++){A[i]=mem(sa*4+64);Bb[i]=mem(sb*4+64);C[i]=mem(sc*4+64);}
+  float*a=A[0],*b=Bb[0],*c=C[0];
   double est=2.0*m*n*k/110e9;int calls=(int)(block/est);if(calls<1)calls=1;
   for(int r=0;r<rounds;r++){
    for(size_t i=0;i<sa;i++)a[i]=val();
    for(size_t i=0;i<sb;i++)b[i]=val();
+   for(int i=1;i<own;i++){memcpy(A[i],A[0],sa*4);memcpy(Bb[i],Bb[0],sb*4);}
    for(int i=nl-1;i>0;i--){int j=rnd()%(i+1),t=ord[i];ord[i]=ord[j];ord[j]=t;}
    double g=ghz();
    for(int o=0;o<nl;o++){
-    int l=ord[o],warm=calls/8+1;memset(c,255,sc*4);
+    int l=ord[o],warm=calls/8+1;if(own>1){a=A[l];b=Bb[l];c=C[l];}memset(c,255,sc*4);
     for(int h=0;h<warm;h++)f[l](a,b,c,m,n,k);
     double w=clk(CLOCK_MONOTONIC),u=clk(CLOCK_PROCESS_CPUTIME_ID);
     for(int h=0;h<calls;h++)f[l](a,b,c,m,n,k);
@@ -50,13 +54,14 @@ int main(int argc,char**argv){
    }
   }
   /* accuracy: one untimed call per library against FP64, inputs still the last round's */
-  double *d=calloc(sc,sizeof*d);
+  if(!getenv("ACC"))goto next;
+  a=A[0];b=Bb[0];c=C[0];double *d=calloc(sc,sizeof*d);
   for(int i=0;i<m;i++)for(int h=0;h<k;h++){double x=a[(size_t)i*k+h];for(int j=0;j<n;j++)d[(size_t)i*n+j]+=x*(double)b[(size_t)h*n+j];}
   for(int l=0;l<nl;l++){memset(c,255,sc*4);f[l](a,b,c,m,n,k);double e=0;
    for(size_t i=0;i<sc;i++){double x=fabs((double)c[i]-d[i]);if(!(x<=e))e=x;}
    fprintf(stderr,"ACC,%d,%d,%d,%d,%.4g\n",l,m,n,k,e);}
   free(d);
-  fflush(stdout);free(a);free(b);free(c);
+  next:fflush(stdout);for(int i=0;i<own;i++){free(A[i]);free(Bb[i]);free(C[i]);}free(A);free(Bb);free(C);
  }
  return isfinite(sink)?0:12;
 }

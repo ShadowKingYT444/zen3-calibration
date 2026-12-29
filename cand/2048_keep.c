@@ -1,4 +1,4 @@
-/* Terry-Ding (MIT): N=2048. Strassen outside, the 1024 kernel below inside. Outer sums are formed while packing; blocks go straight to C. */
+/* Terry-Ding (MIT): N=2048. Strassen outside, the 1024 kernel below inside; its blocks go straight to C. */
 /* Terry-Ding (MIT). From SohaibAli9 #45967 (MIT), all credits kept. Change: page hints go to our own
  * scratch only. The caller's A, B and C pages are never touched. */
 /* SohaibAli9 (MIT, 2026), Wave 62, on our Wave 48 file. New: both packing passes take 4 rows of the upper 256, then the same 4 of the lower
@@ -517,21 +517,12 @@ AI void g_put(int w,V q) {g_s[w][0]=_mm256_max_ps(g_s[w][0],q);g_s[w][1]=VA(g_s[
 static UN g_top(__m256i v) {UN t[8],m=0;_mm256_storeu_si256((__m256i *)t,v);for (int i=0;i<8;++i) m=t[i]>m?t[i]:m;return m; } /* bits: infinities and NaN count as largest */
 AI float g_f(UN u) {float f;memcpy(&f,&u,4);return f; }
 static int g_flat(const V *s) {const UN m=g_top(ABS_(s[0])),t=g_top(ABS_(s[1]));return t<255u << 23&&g_f(m) * 50<=g_f(t); }
-#define VSU _mm256_storeu_ps
-enum {QN=1024,Q2=1024 * 2048 };
-AI V ld(CF *x,const int k) { /* a quarter, or a sum of two: the seven Strassen operands, same list for A and B */
-switch(k) {
-case 0:return VLU(x);case 1:return VLU(x + Q2 + QN);case 2:return VA(VLU(x),VLU(x + Q2 + QN));case 3:return VA(VLU(x + Q2),VLU(x + Q2 + QN));
-case 4:return VD(VLU(x + QN),VLU(x + Q2 + QN));case 5:return VD(VLU(x + Q2),VLU(x)); }
-return VA(VLU(x),VLU(x + QN)); }
-AI void pk(CF *x,const int k) {if (k!=1&&k!=3&&k!=4) PF1(x);if (k==4||k==6) PF1(x + QN);if (k==3||k==5) PF1(x + Q2);if (k>0&&k<5) PF1(x + Q2 + QN); }
-static int KA,KB;
-static NI void g_scan(CF *A,CF *B) {g_x=1;memset(g_c,0,sizeof g_c);for (int i=0;i<LDN;++i) {UN m=0,t[LDN];for (int j=0;j<LDN;j+=8) VSU((float *)t + j,ld(A + (size_t)i * 2048 + j,KA));for (int j=0;j<LDN;++j) {UN u=t[j] & 0x7fffffff;m=u>m?u:m; }g_r[i]=m;
-for (int j=0;j<LDN;j+=8) VSU((float *)t + j,ld(B + (size_t)i * 2048 + j,KB));for (int j=0;j<LDN;++j) {UN u=t[j] & 0x7fffffff;g_c[j]=u>g_c[j]?u:g_c[j]; } } }
-static int g_look(CF *X,const int k_,const UN *g,float *o) {UN h=0,l=-1;float s=0,q=0;for (int i=0;i<LDN;++i) {h=g[i]>h?g[i]:h;l=g[i]<l?g[i]:l; }
-for (int i=0;i<256;++i) {float x=_mm256_cvtss_f32(ld(X + (size_t)i * (LDN / 256) * 2048 + i * 37 % LDN,k_));s+=x / 256;q+=x * x / 256; }
+static NI void g_scan(CF *A,CF *B) {g_x=1;memset(g_c,0,sizeof g_c);for (int i=0;i<LDN;++i) {UN m=0,t[LDN];memcpy(t,A + (size_t)i * LDN,sizeof t);for (int j=0;j<LDN;++j) {UN u=t[j] & 0x7fffffff;m=u>m?u:m; }g_r[i]=m;
+memcpy(t,B + (size_t)i * LDN,sizeof t);for (int j=0;j<LDN;++j) {UN u=t[j] & 0x7fffffff;g_c[j]=u>g_c[j]?u:g_c[j]; } } }
+static int g_look(CF *X,const UN *g,float *o) {UN h=0,l=-1;float s=0,q=0;for (int i=0;i<LDN;++i) {h=g[i]>h?g[i]:h;l=g[i]<l?g[i]:l; }
+for (int i=0;i<256;++i) {float x=X[(size_t)i * (LDN / 256) * LDN + i * 37 % LDN];s+=x / 256;q+=x * x / 256; }
 o[0]=g_f(h);o[1]=s * s;o[2]=q - s * s;return h - l<=(g_x?2u << 23:5u << 22)&&h<180u << 23&&l>87u << 23; }
-static int g_even(CF *A,CF *B) {float a[3],b[3];const int k=g_look(A,KA,g_r,a) & g_look(B,KB,g_c,b);g_m=a[0] * b[0];return k&&a[0]<=2 * b[0]&&b[0]<=2 * a[0]&&2048 * a[1] + 1182 * (a[2] + b[2])<=1400 * g_m; }
+static int g_even(CF *A,CF *B) {float a[3],b[3];const int k=g_look(A,g_r,a) & g_look(B,g_c,b);g_m=a[0] * b[0];return k&&a[0]<=2 * b[0]&&b[0]<=2 * a[0]&&2048 * a[1] + 1182 * (a[2] + b[2])<=1400 * g_m; }
 static NI int g_before(CF *A,CF *B) {g_x=0;if (g_flat(g_s[0])&&g_flat(g_s[1])&&g_even(A,B)) return 1;g_scan(A,B);return g_even(A,B); }
 static NI int g_after(CF *A,CF *B) {const UN a=g_top(KX[0]),b=g_top(KX[1]);if (a>=250u << 23||b>=250u << 23) {if (!g_x) g_scan(A,B);return 0; }CF s=g_f(a) + g_f(b);if (s<=1400 * g_m) return 1;if (g_x) return 0;g_scan(A,B);g_even(A,B);return s<=1400 * g_m; }
 #define VP(O,d,a,n) for (int i=0;i<n;i+=8) VS((d)+i,O(VL((d)+i),VL((a)+i)));
@@ -541,14 +532,14 @@ static int OM;static ptrdiff_t OD; /* what to do with a finished block, and wher
 AI void one(float *c,V a,const int o,const int nt) {if (o==1) {if (nt) VST(c,a);else VS(c,a); }else VS(c,o==2?VA(VL(c),a):VD(VL(c),a)); }
 AI void out_(CF *restrict q,CF *restrict r,float *restrict C,const int two,const int o1,const int o2) {const ptrdiff_t d=OD;
 for (int i=0;i<128;i+=2) {const int rb=i * 32;
-_Pragma("GCC unroll 1") for (int g=0;g<2;++g) {float *c=C + (size_t)(i + g) * LDC;const int nt=0;
+_Pragma("GCC unroll 1") for (int g=0;g<2;++g) {float *c=C + (size_t)(i + g) * LDC;const int nt=!((uintptr_t)c & 63);
 _Pragma("GCC unroll 1") for (int s=0;s<8;++s) {const int k=rb + CP(s) + g * 32;PF0(q + k + 64);PF0(q + k + 80);if (two) {PF0(r + k + 64);PF0(r + k + 80); }
-UR2 for (int x=s * 32;x<s * 32 + 32;x+=16) {if (o1>1) PF0(c + 4 * LDC + x);if (o2>1) PF0(c + d + 4 * LDC + x); }
+UR2 for (int x=s * 32;x<s * 32 + 32;x+=16) {if (o1>1) PF1(c + 16 * LDC + x);if (o2>1) PF1(c + d + 16 * LDC + x); }
 V v[4];UR4 for (int x=0;x<4;++x) {v[x]=VL(q + k + 8 * x);if (two) v[x]=VA(v[x],VL(r + k + 8 * x)); }
 if (nt) {UR4 for (int x=0;x<4;++x) one(c + s * 32 + 8 * x,v[x],o1,1);if (o2) UR4 for (int x=0;x<4;++x) one(c + d + s * 32 + 8 * x,v[x],o2,1); }
 else {UR4 for (int x=0;x<4;++x) one(c + s * 32 + 8 * x,v[x],o1,0);if (o2) UR4 for (int x=0;x<4;++x) one(c + d + s * 32 + 8 * x,v[x],o2,0); } } } } }
-FN2 void out1(CF *q,CF *r,float *C) {out_(q,r,C,0,1,0); }
-FN2 void out2(CF *q,CF *r,float *C) {out_(q,r,C,1,1,0); }
+#define OUTS(n,t) FN2 void n(CF *q,CF *r,float *C) {switch(OM) {case 0:out_(q,r,C,t,1,1);break;case 1:out_(q,r,C,t,1,3);break;case 2:out_(q,r,C,t,1,2);break;case 3:out_(q,r,C,t,2,2);break;case 4:out_(q,r,C,t,2,3);break;default:out_(q,r,C,t,2,0); } }
+OUTS(out1,0) OUTS(out2,1)
 static CF *RQ;static float *CQ;AI void ho(CF *q,const int h) {if (CQ) {float *c=CQ + h * 128 * LDC;if (RQ) out2(q + h * DN,RQ + h * DN,c);else out1(q + h * DN,q,c); } }
 #define LEAF(K,X) static ATT((noinline,noclone,hot,aligned(256),optimize("O2"))) void packed256_##K( float *A,float *B,float *C,CF *next_b,int next_lb,CF *p1xi,CF *Z,CF *R,float *O) {float *a11=A,*a12=A+SAQ,*a21=A+2*SAQ,*a22=A+3*SAQ;float *b12=B+4*PANEL,*b21=B+8*PANEL,*b22=B+12*PANEL;float *c12=C+RT,*c21=C+DN,*c22=c21+RT,*x1=(float *)p1xi;KM(0,p1xi,H);x1[0]=x1[1]=0;for (int k=3;k>=0;--k) {float *p=B+k*PANEL;first_panel(C+CP(k),a11,p,p+4096);KM(1,p+4096,32);V2(VD,C+CP(k),p+4096)p128_snbq(p,p+4096,C+CP(k)+2*PAD_STRIDE,a21+(3-k)*441*16,k?p-PANEL:b12+3*PANEL,32,a11+2*H,p1xi+2,63); }sa_s312(a11,a21,a22);KM(0,xi,H);KM(0,POOL.x3,H);KM(0,POOL.x7,H);KM(0,POOL.x4,H);for (int k=3;k>=0;--k) {float *t=b12+k*PANEL;first_panel(c22+CP(k),a11,t,ny[k]);KM(1,ny[k],32);p128_store(t,ny[k],c22+CP(k)+2*PAD_STRIDE,k?t-PANEL:b22,32,a11+2*H,POOL.x3+2,63); }for (int k=0;k<4;++k) {packed_t23(b22+k*PANEL,b12+k*PANEL,B+k*PANEL,ny[k],a21,c21+CP(k));KM(1,b22+k*PANEL+4096,32);KM(1,ny[k],32);KM(1,ne_buf,32);VP(VA,ny[k],B+k*PANEL+4096,32)p128_store(B+k*PANEL,ne_buf,c21+CP(k)+2*PAD_STRIDE,k<3?b22+(k+1)*PANEL:A_str2,32,a21+2*H,POOL.x7+2,63); }VP(VA,xi,x1,H)for (int k=3;k>=0;--k) p128_u3##K(b12+k*PANEL,ny[k],C+CP(k),c21+CP(k),k?b12+(k-1)*PANEL:b22,32,A_str2,xi,64 X(DN+RT+CP(k)));sa_tail(a12);KM(0,xi,H);KM(0,POOL.x2,H);VP(VA,POOL.x2,x1,H)for (int k=0;k<4;++k) {float *p=b22+k*PANEL;p128_add##K(p,p+4096,c12+CP(k),k<3?p+PANEL:b21,32,A_str2,xi,64 X(RT+CP(k))); }for (int k=0;k<4;++k) {float *p=b21+k*PANEL;first_panel_dual(C+CP(k),p,b12+k*PANEL,ny[k],a12);KM(1,ny[k],32);KM(1,p+4096,32);V2(VA,C+CP(k),B+k*PANEL+4096)VP(VA,p+4096,B+k*PANEL+4096,32)if (#K[1] != '0') two_rows(C+CP(k),Z+CP(k),R+CP(k),O+CP(k),#K[0],#K[1]);p128_add##K(p,p+4096,C+CP(k)+2*PAD_STRIDE,k<3?p+PANEL:a22,32,a12+2*H,POOL.x2+2,63 X(CP(k)+64)); }ho(#K[0] == '5'?O:C,0);for (int k=3;k>=0;--k) p128_add##K(b12+k*PANEL,ny[k],c21+CP(k),k?b12+(k-1)*PANEL:next_b,k?32:next_lb,a22,POOL.x4,64 X(DN+CP(k)));ho(#K[0] == '5'?O:C,1); }
 LEAF(U0,X0)
@@ -578,8 +569,8 @@ AI void wr(float *p,V v,const int nt) {if (nt) VST(p,v);else VS(p,v); }
 #define FN2 static ATT((noinline,noclone,hot,aligned(64),optimize("O3")))
 /* kamenlevi: level 2 B sums in sweeps. Writing wants long runs per panel, reading wants whole rows: so two records of each of the 16 panels are written
  * in one run, while the rows of the next sweep come into L2 in row order. */
-#define PF4x(p) do {CF *p_=(p);pk(p_,K_);pk(p_ + 512,K_);pk(p_ + 512 * 2048,K_);pk(p_ + 512 * 2048 + 512,K_); }while (0)
-#define S4x(p,r) do {V a_=ld(p,K_),b_=ld((p) + 512,K_),c_=ld((p) + 512*2048,K_),d_=ld((p) + 512*2048 + 512,K_);(r)[0]=a_;(r)[1]=c_;(r)[2]=VD(d_,VD(b_,a_));(r)[3]=d_; }while (0)
+#define PF4x(p) do {CF *p_=(p);PF1(p_);PF1(p_ + 512);PF1(p_ + 512 * 1024);PF1(p_ + 512 * 1024 + 512); }while (0)
+#define S4x(p,r) do {V a_=VLU(p),b_=VLU((p) + 512),c_=VLU((p) + 512*1024),d_=VLU((p) + 512*1024 + 512);(r)[0]=a_;(r)[1]=c_;(r)[2]=VD(d_,VD(b_,a_));(r)[3]=d_; }while (0)
 #define PUTL(o,x,y) do {V u_,w_;float *const O_[4]={d0,d1,d2,d3};UR4 for (int z_=0;z_<4;++z_) {float *p_=O_[z_] + (o);V x_=(x)[z_],y_=(y)[z_];if (in==1) {x_=VD(x_,VL(p_ - PBUF));y_=VD(y_,VL(p_ - PBUF + 8)); }VS(p_,x_);VS(p_ + 8,y_);if (in==3) {p_-=2 * PBUF;x_=VD(x_,VL(p_));y_=VD(y_,VL(p_ + 8));VS(p_,x_);VS(p_ + 8,y_); }if (z_==1) {u_=x_;w_=y_; }if (z_==2&&in>1) {u_=FM(u_,_mm256_set1_ps(1.3f),x_);w_=FM(w_,_mm256_set1_ps(1.3f),y_);q_=FM(u_,u_,q_);q_=FM(w_,w_,q_); } } }while (0) /* in the place of b: b - a, then t = d - (b - a) */
 #undef S4
 #undef PFS
@@ -588,8 +579,8 @@ AI void wr(float *p,V v,const int nt) {if (nt) VST(p,v);else VS(p,v); }
 /* row corrections of the operands a, b, v of the packed quarters: 0 a11, 1 a12, 2 S2, 3 a22, later 0 S1, 1 S4, 2 S3 */
 static float XQ[4][3][H + 8] BUF;
 AI int st_(int u) {return ((u) & 3) + (((u) & 4) ? 256:0) + (((u) >> 1) & 252); }
-AI void pack_a(CF *restrict X,float *const *S,const int K_) {
-enum {s=2048,q=512 * 2048,h=512 };const V zz=_mm256_setzero_ps();
+FN2 void pack_a(CF *restrict X,float *const *S) {
+enum {s=1024,q=512 * 1024,h=512 };const V zz=_mm256_setzero_ps();
 g_s[0][0]=g_s[0][1]=g_s[1][0]=g_s[1][1]=_mm256_setzero_ps();
 for (int u=0;u<h;u+=2) {const int i=st_(u);for (int j=0;j<h;j+=H) {V q_=_mm256_setzero_ps();
 const int in=(i >> 8) * 2 + (j >> 8),dot=in != 2 && !(i & 128) && !(j & 128),kd=in==3?2:in;V f_[4]={zz,zz,zz,zz};
@@ -597,10 +588,10 @@ CF *x=X + (size_t)i * s + j;
 const int b=blk(i,j,2),o0=ia(i & 255,(j & 255) + 64);
 float *restrict d0=S[b] + o0,*restrict d1=S[4 + b] + o0,*restrict d2=S[8 + b] + o0,*restrict d3=S[12 + b] + o0;
 for (int c=0;c<64;c+=16) {
-CF *p_=X + st_(u + 2) * s + j + c;UR2 for (int z=0;z<2;++z,p_+=s) {pk(p_,K_);pk(p_ + h,K_);pk(p_ + q,K_);pk(p_ + q + h,K_);pk(p_ + 64,K_);pk(p_ + 64 + h,K_);pk(p_ + 64 + q,K_);pk(p_ + 64 + q + h,K_); }
+CF *p_=X + st_(u + 2) * s + j + c;UR2 for (int z=0;z<2;++z,p_+=s) {PF1(p_);PF1(p_ + h);PF1(p_ + q);PF1(p_ + q + h);PF1(p_ + 64);PF1(p_ + 64 + h);PF1(p_ + 64 + q);PF1(p_ + 64 + q + h); }
 UR4 for (int e=0;e<8;e+=2) {V y[4][2];float *const O_[4]={d0,d1,d2,d3}; /* a whole line of one stream before the next: few open write buffers */
 UR2 for (int g=0;g<2;++g) {CF *w=x + c + (e >> 2) * 8 + g * s + (e & 2?0:64);
-V a_=ld(w,K_),b_=ld(w + h,K_),c_=ld(w + q,K_),d_=ld(w + q + h,K_),v_=VD(VA(c_,d_),a_);
+V a_=VLU(w),b_=VLU(w + h),c_=VLU(w + q),d_=VLU(w + q + h),v_=VD(VA(c_,d_),a_);
 y[0][g]=a_;y[1][g]=b_;y[2][g]=v_;y[3][g]=d_; }
 const int k=4 * c + e * 8;UR4 for (int z=0;z<4;++z) {VS(O_[z] + k,y[z][0]);VS(O_[z] + k + 8,y[z][1]); }
 if (in==3) UR4 for (int z=0;z<4;++z) {float *v=O_[z] - PBUF + k;CF *a=O_[z] - 3 * PBUF + k;y[z][0]=VD(VA(VL(v),y[z][0]),VL(a));y[z][1]=VD(VA(VL(v + 8),y[z][1]),VL(a + 8));VS(v,y[z][0]);VS(v + 8,y[z][1]); } /* v = c + d - a */
@@ -611,25 +602,26 @@ if (dot&&e & 2) UR4 for (int z=0;z<4;++z) f_[z]=sa_dot(y[z][0],y[z][1],f_[z]);
 if (dot) for (int z=0;z<4;++z) sa_finish(XQ[z][kd] + (i & 127),f_[z],zz);
 if (in & 1) g_put(0,q_);
 }
-for (int z=0;z<4;++z) {CF *w=X + (size_t)((z >> 1) * h + i + (z & 1)) * s;UN t[8],m=0;_mm256_storeu_si256((__m256i *)t,MAX_(MAX_(ABS_(ld(w,K_)),ABS_(ld(w + 264,K_))),MAX_(ABS_(ld(w + 528,K_)),ABS_(ld(w + 1016,K_)))));for (int k=0;k<8;++k) m=t[k]>m?t[k]:m;g_r[(z >> 1) * h + i + (z & 1)]=m; }
+for (int z=0;z<4;++z) {CF *w=X + (size_t)((z >> 1) * h + i + (z & 1)) * s;UN t[8],m=0;_mm256_storeu_si256((__m256i *)t,MAX_(MAX_(ABS_(VLU(w)),ABS_(VLU(w + 264))),MAX_(ABS_(VLU(w + 528)),ABS_(VLU(w + 1016)))));for (int k=0;k<8;++k) m=t[k]>m?t[k]:m;g_r[(z >> 1) * h + i + (z & 1)]=m; }
 }
+__asm__ __volatile__("jmp 1f\n.skip 3560,0xcc\n1:"); /* keeps the tile loops at their places in the page */
 }
-AI void pack_b(CF *restrict X,float *const *S,const int K_) {
+FN2 void pack_b(CF *restrict X,float *const *S) {
 memset(g_c,0,sizeof g_c);V q_=_mm256_setzero_ps();
 for (int u=0;u<512;u+=2) {const int i=st_(u);
 const int ri=i & 255;
-CF *x=X + (size_t)i * 2048;
-if (!(i & 30)) for (int j=0;j<1024;j+=8) *(__m256i *)(g_c + j)=MAX_(*(__m256i *)(g_c + j),MAX_(ABS_(ld(x + j,K_)),ABS_(ld(x + 525 * 2048 + j,K_))));
+CF *x=X + (size_t)i * 1024;
+if (!(i & 30)) for (int j=0;j<1024;j+=8) *(__m256i *)(g_c + j)=MAX_(*(__m256i *)(g_c + j),MAX_(ABS_(VLU(x + j)),ABS_(VLU(x + 525 * 1024 + j))));
 for (int bj=0;bj<512;bj+=H) {
 const int b=blk(i,bj,2),up=ri<H&&(bj & H),in=b;
 const int o0=(ri >> 7) * 8 * PANEL + ((ri & 63) >> 1) * 128 + ((bj >> 7) & 1) * 4 * PANEL + ((i & 64)?0:32);
 float *d0=S[b] + o0,*d1=S[4 + b] + o0,*d2=S[8 + b] + o0,*d3=S[12 + b] + o0;
 for (int c=0;c<H;c+=16) {
-CF *p=x + bj + c,*f=X + st_(u + 4) * 2048 + bj + c;
-PF4x(f);PF4x(f + 2048);
+CF *p=x + bj + c,*f=X + st_(u + 4) * 1024 + bj + c;
+PF4x(f);PF4x(f + 1024);
 V l[2][4],r[2][4];
 UR2 for (int g=0;g<2;++g) {
-CF *w=p + g * 2048;
+CF *w=p + g * 1024;
 S4x(w,l[g]);S4x(w + 8,r[g]);
 if (up) {V e[4];S4x(w - H,e);for (int z=0;z<4;++z) l[g][z]=VD(l[g][z],e[z]);S4x(w - H + 8,e);for (int z=0;z<4;++z) r[g][z]=VD(r[g][z],e[z]); }
 }
@@ -640,10 +632,8 @@ else {PUTL(k,l[0],l[1]);PUTL(k + 16,r[0],r[1]); }
 if (in>1) {g_put(1,q_);q_=_mm256_setzero_ps(); }
 }
 }
+__asm__ __volatile__("jmp 1f\n.skip 2536,0xcc\n1:"); /* keeps the tile loops at their places in the page */
 }
-#define PKS(k) FN2 void pa##k(CF *X,float *const *S) {pack_a(X,S,k); }FN2 void pb##k(CF *X,float *const *S) {pack_b(X,S,k); }
-PKS(0) PKS(1) PKS(2) PKS(3) PKS(4) PKS(5) PKS(6)
-static void (*const PA[7])(CF *,float *const *)={pa0,pa1,pa2,pa3,pa4,pa5,pa6},(*const PB[7])(CF *,float *const *)={pb0,pb1,pb2,pb3,pb4,pb5,pb6};
 /* the pass between P6 and P7, A */
 FN2 void mid_a(float *restrict a,float *restrict b,float *restrict v,CF *restrict d) {const V z=_mm256_setzero_ps();
 for (int r=0;r<H;r+=2) {V e0=z,e2=z,e3=z,e4=z;
@@ -730,7 +720,7 @@ static ATT((noinline,noclone)) int child(CF *A,CF *B,float *C0,int even) { /* 0:
 enum {q=512 * 2048 };float *S[16],*T[16],*C=C0,*X=at(6),*U2=at(7),*U3=X,*P5;
 for (int k=0;k<16;++k) {S[k]=at(8 + (k >> 2)) + (k & 3) * PBUF;T[k]=at(12 + (k >> 2)) + (k & 3) * PBUF; }
 float **a11=S,**a12=S + 4,**s2=S + 8,**a22=S + 12,**b11=T,**b21=T + 4,**t2=T + 8,**b22=T + 12;P5=a22[0];
-PA[KA](A,S);PB[KB](B,T);if (!even && !g_before(A,B)) return 0;
+pack_a(A,S);pack_b(B,T);if (!even && !g_before(A,B)) return 0;
 KX[0]=KX[1]=_mm256_setzero_si256();
 leaves_a(XQ[0],a11,b11,X,X,0,0); /* P1 */
 leaves_b(XQ[1],a12,b21,X,0,0,C); /* P2: C11 = P1 + P2 */
@@ -758,17 +748,22 @@ errno=saved;
 SR = SH[(uintptr_t)&AR >> 21 & 7];FN = 0;for (int k = NW - 1;k >= 0;--k) FL[FN++] = at(k);
 return child(A,B,C,even);
 }
-static float PX[1024 * 2048] ATT((aligned(2097152)));
-AI void row_(float *C,const int o1,const int o2) {const int nt=!((uintptr_t)C & 63);const ptrdiff_t d=OD;for (int i=0;i<QN;++i) {CF *p=PX + (size_t)i * 2048;float *c=C + (size_t)i * 2048;
-for (int j=0;j<QN;j+=16) {PF0(p + 2048 + j);if (o1>1) PF1(c + 2 * 2048 + j);if (o2>1) PF1(c + d + 2 * 2048 + j);
-const V a=VL(p + j),b=VL(p + j + 8);if (nt) {one(c + j,a,o1,1);one(c + j + 8,b,o1,1);if (o2) {one(c + d + j,a,o2,1);one(c + d + j + 8,b,o2,1); } }
-else {one(c + j,a,o1,0);one(c + j + 8,b,o1,0);if (o2) {one(c + d + j,a,o2,0);one(c + d + j + 8,b,o2,0); } } } } }
-FN2 void rows(float *C) {switch(OM) {case 0:row_(C,1,1);break;case 1:row_(C,1,3);break;case 2:row_(C,1,2);break;case 3:row_(C,2,2);break;case 4:row_(C,2,3);break;default:row_(C,2,0); }_mm_sfence(); }
+enum {QN=1024,Q2=1024 * 2048 };
+AI V ld(CF *x,const int k) { /* a quarter, or a sum of two: the seven Strassen operands, same list for A and B */
+switch(k) {
+case 0:return VLU(x);case 1:return VLU(x + Q2 + QN);case 2:return VA(VLU(x),VLU(x + Q2 + QN));case 3:return VA(VLU(x + Q2),VLU(x + Q2 + QN));
+case 4:return VD(VLU(x + QN),VLU(x + Q2 + QN));case 5:return VD(VLU(x + Q2),VLU(x)); }
+return VA(VLU(x),VLU(x + QN)); }
+AI void pk(CF *x,const int k) {if (k!=1&&k!=3&&k!=4) PF1(x);if (k==4||k==6) PF1(x + QN);if (k==3||k==5) PF1(x + Q2);if (k>0&&k<5) PF1(x + Q2 + QN); }
+static struct {float a[1<<20],g[1040],b[1<<20]; } O7 ATT((aligned(2097152)));
+AI void mk(float *restrict d,CF *x,const int k) {for (int i=0;i<QN;++i,x+=2048,d+=QN) for (int j=0;j<QN;j+=16) {pk(x + 3 * 2048 + j,k);const V u=ld(x + j,k),w=ld(x + j + 8,k);VS(d + j,u);VS(d + j + 8,w); }_mm_sfence(); }
+#define MK(k) FN2 void a##k(CF *x) {mk(O7.a,x,k); }FN2 void b##k(CF *x) {mk(O7.b,x,k); }
+MK(0) MK(1) MK(2) MK(3) MK(4) MK(5) MK(6)
 static int outer(CF *A,CF *B,float *C) {
 #if defined(__linux__) && defined(MADV_HUGEPAGE)
-static int hp;if (!hp) {hp=1;madvise(PX,sizeof PX,MADV_HUGEPAGE);madvise(PX,sizeof PX,23);madvise(PX,sizeof PX,25); }
+static int hp;if (!hp) {hp=1;madvise(&O7,sizeof O7,MADV_HUGEPAGE);madvise(&O7,sizeof O7,23);madvise(&O7,sizeof O7,25); }
 #endif
-#define M_(a,b,m,c,d) KA=a;KB=b;OM=m;OD=(ptrdiff_t)(d) - (c);if (!kl_outer(A,B,PX,0)) return 0;rows(C + (c));
+#define M_(a,b,m,c,d) a##a(A);b##b(B);OM=m;OD=(ptrdiff_t)(d) - (c);if (!kl_outer(O7.a,O7.b,C + (c),0)) return 0;
 M_(2,2,0,0,Q2 + QN) /* (a11 + a22)(b11 + b22): c11 =, c22 = */
 M_(3,0,1,Q2,Q2 + QN) /* (a21 + a22) b11: c21 =, c22 - */
 M_(0,4,2,QN,Q2 + QN) /* a11 (b12 - b22): c12 =, c22 + */

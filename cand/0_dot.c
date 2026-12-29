@@ -1,4 +1,4 @@
-/* Terry-Ding (MIT): Akemi #46337. New: sampled output check at K>99; 45 tile of coroutinely #45860*/
+/* Terry-Ding MIT: Akemi #46337, K>99 sign check, coroutinely #45860 45 tile*/
 /* Akemi 2026, MIT. Derived from #39009 by Violet Turner (MIT); every author credited below keeps their credit.
 * New: 7x7x7 kernel (paired broadcasts, interleaved even/odd sums, order found by timing search).*/
 /* Violet Turner, MIT. Derived from SohaibAli9 #34898. Direct rectangle tests.
@@ -113,8 +113,8 @@ typedef __m256 V;typedef long L;typedef signed char G;
 #define PSMIN (0x3d800000u-PSBIAS)
 #define PSMAX (0x42800000u-PSBIAS)
 #define GZ _mm256_setzero_si256()
-AI int wide(const float*p,int n){V x=Zs();for(int i=0;i<n;i+=24)x=_mm256_max_ps(x,_mm256_andnot_ps(_mm256_set1_ps(-0.f),Lu(p+i)));return _mm256_movemask_ps(_mm256_cmp_ps(x,_mm256_set1_ps(20),14));}
-#define GD(x,h,M,N,K) if(__builtin_expect(!gk_(x,h)||(K>99&&wide(c,M*N)),0)){if(M==48||M==16||M==128)_mm_sfence();fl(a,b,c,M,N,K);}
+AI int wide(const float*a,const float*b,int N){V x=Zs(),y=x;for(int k=0;k<48;k++){V p=_mm256_set1_ps(a[k])*Lu(b+k*N);x+=p;y+=_mm256_andnot_ps(_mm256_set1_ps(-0.f),p);}return _mm256_movemask_ps(_mm256_cmp_ps(x*x,y*y*.7f,14));}
+#define GD(x,h,M,N,K) if(__builtin_expect(!gk_(x,h)||(K>99&&wide(a,b,N)),0)){if(M==48||M==16||M==128)_mm_sfence();fl(a,b,c,M,N,K);}
 AI __m256i gm_(__m256i m,const float*p){return _mm256_max_epu32(m,_mm256_sub_epi32(_mm256_and_si256(_mm256_set1_epi32(0x7fffffff),_mm256_loadu_si256((const __m256i*)p)),_mm256_set1_epi32(PSBIAS)));}
 AI __m256i gd51d_(__m256i m,const float*p,int n){__m256i q=GZ;int i=0;for(;i<n-16;i+=16){m=gm_(m,p+i);q=gm_(q,p+i+8);}for(;i<n-8;i+=8)m=gm_(m,p+i);return _mm256_max_epu32(gm_(m,p+n-8),q);}
 AI int gk_(__m256i x,__m256i e){__m256i t=_mm256_max_epu32(_mm256_unpacklo_epi32(x,e),_mm256_unpackhi_epi32(x,e));__m128i v=_mm_max_epu32(_mm256_castsi256_si128(t),_mm256_extracti128_si256(t,1));

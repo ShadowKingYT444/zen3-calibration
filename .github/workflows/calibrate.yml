@@ -67,7 +67,7 @@ jobs:
             judgelike) python3 asmsearch.py --timer multi --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             layout) python3 asmsearch.py --layout --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             any) python3 versus.py --any --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
-            leaf.py) pip install -q numpy; python3 leaf.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            leaf.py) pip install -q numpy; python3 leaf.py --cpu 0 --seconds "$SECONDS_EACH" --seed "$((SEED*100+SLOT))" --jobs $JOBS --out out/c0 & python3 leaf.py --cpu 2 --seconds "$SECONDS_EACH" --seed "$((SEED*100+50+SLOT))" --jobs $JOBS --out out/c2; wait; rm -rf out/*/build ;;
             exp) pip install -q numpy; python3 leaf.py --exp ;;
             twelve.py) python3 twelve.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             thp.py) python3 thp.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;

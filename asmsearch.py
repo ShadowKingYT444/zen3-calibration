@@ -134,7 +134,7 @@ def mutate(L,I,reg_,rng):
     return L,I,'; '.join(log)
 if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='+');a.add_argument('--seconds',type=float,default=85);a.add_argument('--seed',type=int,default=1)
-    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a.add_argument('--layout',action='store_true');a=a.parse_args();LAYOUT=a.layout
+    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a.add_argument('--layout',action='store_true');a.add_argument('--timer',default='duel');a=a.parse_args();LAYOUT=a.layout
     P=pathlib.Path(__file__).resolve().parent;O=pathlib.Path(a.out).resolve();B=O/'build';B.mkdir(parents=True,exist_ok=True)
     F=['cc','-O3','-march=native','-ffast-math','-fno-math-errno','-funroll-loops','-fPIC']
     sp.run(['cc','-O2',P/'duelmany.c','-o',B/'duel','-ldl','-lm'],check=True)
@@ -143,12 +143,29 @@ if __name__=='__main__':
     def duel(b,pairs,seed,ref,cs):
         t=sp.run(['taskset','-c',a.cpu,B/'duel',str(b),str(pairs),str(seed),ref,*cs],capture_output=True,text=True)
         return [(0,0,0,1)]*len(cs) if t.returncode else [(int(z[1]),float(z[2]),int(z[3]),int(z[4])) for z in (l.split() for l in t.stdout.splitlines())]
+    if a.timer=='multi':
+        import csv,statistics as st
+        sp.run(['cc','-O2','-march=native',P/'multi.c','-o',B/'multi','-ldl','-lm'],check=True);same=duel
+        def duel(b,pairs,seed,ref,cs):
+            """Speed in the timer that was calibrated on judge scores; bit identity still comes from duelmany."""
+            ok=[z[0]==1 for z in same(b,1,seed,ref,cs)];n=max(1,pairs//12);G=[[] for _ in cs]
+            for l in range(n):
+                for x in range(0,len(cs),10):
+                    o=[(-1,ref)]+[(i,cs[i]) for i in range(x,min(x+10,len(cs))) if ok[i]];random.Random(seed*31+l*7+x).shuffle(o)
+                    if len(o)<2: continue
+                    t=sp.run(['taskset','-c',a.cpu,B/'multi',str(b),'12',str(seed*13+l*101+x),'4',*[c for _,c in o]],capture_output=True,text=True)
+                    if t.returncode: continue
+                    T={}
+                    for r in csv.reader(t.stdout.splitlines()[1:]): T.setdefault(o[int(r[0])][0],{})[r[4]]=float(r[6])/float(r[5])
+                    for i in T:
+                        if i>=0: G[i]+=[100*(T[-1][k]/v-1) for k,v in T[i].items() if k in T[-1]]
+            return [(int(q),st.median(g),sum(v>0 for v in g),len(g)) if q and g else (0,0,0,1) for q,g in zip(ok,G)]
     def executed(L,regs,b,ref):
         """Keep the regions that run for an N x N x N call: a trap planted there must break the call."""
         c=[]
         for n,r in enumerate(regs): M=L[:];M[r[0]]='\tud2\n'+M[r[0]];c.append((M,B/f'trap{n}.so'))
         with ThreadPoolExecutor(2) as x: ok=list(x.map(build,c))
-        assert all(ok),'trap build';r=duel(b,1,1,ref,[so for _,so in c]);[so.unlink() for _,so in c]
+        assert all(ok),'trap build';r=(same if a.timer=='multi' else duel)(b,1,1,ref,[so for _,so in c]);[so.unlink() for _,so in c]
         return [q for q,z in zip(regs,r) if not z[0]]
     res=[]
     for job in a.jobs:

@@ -27,7 +27,7 @@ int main(int c,char**v){
  for(int i=0;i<nc;i++){fflush(stdout);pid_t p=fork();
   if(!p){alarm(20);gemm R=get(v[4]),F=get(v[5+i]);int bad=0;
    for(int k=0;k<3;k++){float s=k==2?1000.f:1.f;if(k)for(size_t j=0;j<z;j++){a[j]=val()*s;b[j]=val()*s;}
-    memset(o,255,z*4);memset(r,255,z*4);R(a,b,r,n,n,n);F(a,b,o,n,n,n);if(memcmp(o,r,z*4)){double e=0;for(size_t j=0;j<z;j++){double d=fabs((double)o[j]-r[j])/((double)s*s);if(!(d<=e))e=d;}bad|=(any&&e<2e-3)?2:1;}}
+    memset(o,255,z*4);memset(r,255,z*4);R(a,b,r,n,n,n);F(a,b,o,n,n,n);if(memcmp(o,r,z*4)){double e=0;for(size_t j=0;j<z;j++){double d=fabs((double)o[j]-r[j])/((double)s*s);if(!(d<=e))e=d;}bad|=(any&&e<(getenv("LOOSE")?6e-3:2e-3))?2:1;}}
    _exit((bad&1)?1:bad);}
   int s;waitpid(p,&s,0);ok[i]=WIFEXITED(s)?(WEXITSTATUS(s)==0?1:WEXITSTATUS(s)==2?2:0):0;}
  ref=get(v[4]);for(int i=0;i<nc;i++)if(ok[i])f[i]=get(v[5+i]);

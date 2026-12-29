@@ -7,8 +7,12 @@ F=['cc','-O3','-march=native','-ffast-math','-fno-math-errno','-funroll-loops','
 sp.run(['cc','-O2',P/'duelmany.c','-o',B/'duel','-ldl','-lm'],check=True);out=[]
 for j in a.jobs:
     b,*fs=j.split(':');so=[]
+    keep=[]
     for i,f in enumerate([*fs,fs[0]]):          # last one is the reference again, as the null
-        so.append(B/f'{b}_{i}.so');sp.run([*F,P/f,'-o',so[-1]],check=True,stderr=sp.DEVNULL)
+        q=B/f'{b}_{i}.so'
+        if sp.run([*F,P/f,'-o',q],stderr=sp.DEVNULL).returncode==0: so.append(q);keep.append(f)
+        else: print(json.dumps(dict(board=b,cand=f,build='FAILED')),flush=True);assert i,'reference did not build'
+    fs=keep[:-1]
     n={'256':30,'512':24,'1024':10}.get(b,40);g=[[] for _ in so[1:]];same=[1]*len(g)
     for L in range(a.launches):
         t=sp.run(['taskset','-c',a.cpu,B/'duel',b,str(n),str(a.seed*1000+L),*so],capture_output=True,text=True,check=True)

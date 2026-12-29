@@ -40,6 +40,7 @@ def ops(order,cmpr,rng,pat):
             j+=1
     return L
 BB=['%rsi','%r8','%r9','%r10','%r11','%r12','%r13','%r14']
+SWAP=False
 def alloc(L):
     last={}
     for i,o in enumerate(L):
@@ -56,9 +57,25 @@ def alloc(L):
             if not free: return None
             t=free.pop();reg[d]=t
         if m and m[0]=='a': ad='%d(%s,%%rcx)'%(4*m[2]-64+0,('%rdi','%rbx')[m[1]])
-        elif m: o=m[1]*128+m[2]*32;ad='%d(%s,%%rax)'%(o%256-128,BB[o//256])
+        elif m: o=m[1]*128+(m[2]^(SWAP and m[1]&1))*32;ad='%d(%s,%%rax)'%(o%256-128,BB[o//256])
         out.append({'bss':lambda:'vbroadcastss %s,%%ymm%d'%(ad,t),'bsd':lambda:'vbroadcastsd %s,%%ymm%d'%(ad,t),'ld':lambda:'vmovaps %s,%%ymm%d'%(ad,t),
          'shuf':lambda:'vshufps $177,%%ymm%d,%%ymm%d,%%ymm%d'%(r[0],r[0],t),'add':lambda:'vaddps %%ymm%d,%%ymm%d,%%ymm%d'%(*sorted(r,reverse=True),t),'fma':lambda:'vfmadd231ps %%ymm%d,%%ymm%d,%%ymm%d'%(*sorted(r,reverse=True),t)}[k]())
+    return out
+def sizes(b):
+    """encoded length of each instruction"""
+    d=pathlib.Path('/dev/shm/lf%d'%id(b));d.with_suffix('.s').write_text('\n'.join(b)+'\n');sp.run(['as',str(d)+'.s','-o',str(d)+'.o'],check=True)
+    o=sp.run(['objdump','-d','-w',str(d)+'.o'],capture_output=True,text=True).stdout.splitlines();d.with_suffix('.s').unlink();d.with_suffix('.o').unlink()
+    return [len(x.split('\t')[1].split()) for x in o if x.count('\t')>=2]
+def pad(b,per=8):
+    """per instructions in every 64 byte line, by longer displacements and ignored segment prefixes"""
+    out=[]
+    for i in range(0,len(b),per):
+        g=b[i:i+per];z=sizes(g);need=64-sum(z) if len(g)==per else 0;h=list(g)
+        for k,x in enumerate(g):
+            if need>=3 and '(' in x and '{disp32}' not in x: h[k]='{disp32} '+x;need-=sizes([h[k]])[0]-z[k]
+        k=0
+        while need>0: h[k%len(h)]='.byte 0x3e\n'+h[k%len(h)];need-=1;k+=1
+        out+=h
     return out
 def text(name,body,tiles):
     o=['.p2align 12','.globl '+name,name+':']+['push %'+r for r in('rbx','rbp','r12','r13','r14','r15')]
@@ -85,7 +102,7 @@ class Lab:
     def time(s,fs,reps=12,trials=15):
         o=(C.c_double*(len(fs)*trials))();s.h.timeall((C.c_void_p*len(fs))(*[f.value for f in fs]),len(fs),*s.p,s.t,reps,trials,o);return np.array(o).reshape(len(fs),trials)
     def check(s,f,order):
-        A=s.b[0][1].reshape(-1,2,K).astype(float);B=s.b[1][1][:4096].reshape(K,32).astype(float);z=s.b[3][1];odd=np.arange(32)%2
+        A=s.b[0][1].reshape(-1,2,K).astype(float);B=s.b[1][1][:4096].reshape(K,32).astype(float);B[1::2]=B[1::2].reshape(-1,4,8)[:,[1,0,3,2]].reshape(-1,32) if SWAP else B[1::2];z=s.b[3][1];odd=np.arange(32)%2
         C.CFUNCTYPE(None,*[C.c_void_p]*4)(f.value)(*s.p);got=s.b[2][1].reshape(-1,2,128)[:,:,:32]
         want=np.stack([[z[2*t+q]+s.b[1][1][4096:] for q in(0,1)] for t in range(s.t)]).astype(float)
         k=0
@@ -99,8 +116,29 @@ class Lab:
         return np.abs(got-want).max()
 def legal_move(L,rng):
     M=list(L);n=len(M);w=rng.choice((1,1,1,2,3));i=rng.randrange(n-w);blk=M[i:i+w];del M[i:i+w];j=min(len(M),max(0,i+rng.choice((-1,1))*rng.randint(1,rng.choice((3,8,24,60)))));M[j:j]=blk;return M
+def exp(a):
+    global SWAP
+    R={}
+    for tiles in (1,8):
+        lab=Lab(tiles,a.out);B={}
+        for mix,o in (('4.0','pddpddpddpdd'),('5.2','pdpdpdpdpdd'),('5.4','pdpdpdpdpdd')):
+            for SWAP in (False,True):
+                b=alloc(ops(o,int(mix[2]),None,0));f=lab.load([b]);od=[];pi=0
+                for g in o: od.append((g,g=='p' and pi<int(mix[2])));pi+=g=='p'
+                assert lab.check(f[0],od)<1e-4
+                n=mix+(' swap' if SWAP else '');B[n]=b;B[n+' pad8']=pad(b)
+                if mix!='5.2': B[n+' pad7']=pad(b,7)
+        b=B['4.0']
+        for n,t in (('only loads',('vmov','vbro')),('only fma',('vfma',)),('only add',('vadd',)),('fma+add',('vfma','vadd'))): B[n]=[x for x in b if x.startswith(t)]
+        B['fma+add pad8']=pad(B['fma+add']);k=list(B)
+        fs=lab.load([B[x] for x in k]);q=lab.time(fs,reps=96//tiles,trials=61);m=np.percentile(q,(10,50),1).T
+        for x,y in zip(k,m): R.setdefault(x,[]).extend(float(v) for v in y)
+    print('tiles 1: p10 p50 | tiles 8: p10 p50')
+    for x,y in R.items(): print('%-18s'%x,' '.join('%6.2f'%v for v in y))
+    (pathlib.Path(a.out)/'exp.json').write_text(json.dumps(R))
 def main():
-    a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='*',default=[]);a.add_argument('--seconds',type=float,default=100);a.add_argument('--seed',type=int,default=1);a.add_argument('--out',default='out');a.add_argument('--tiles',type=int,default=8);a=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='*',default=[]);a.add_argument('--seconds',type=float,default=100);a.add_argument('--seed',type=int,default=1);a.add_argument('--out',default='out');a.add_argument('--tiles',type=int,default=8);a.add_argument('--exp',action='store_true');a=a.parse_args()
+    if a.exp: return exp(a)
     rng=random.Random(a.seed);lab=Lab(a.tiles,a.out);res=[];top={}
     for job in a.jobs or ['4.0','5.2','5.3','5.4']:
         p,c=map(int,job.split('.'));best=None;end=time.time()+a.seconds;tried=0;pool=[]

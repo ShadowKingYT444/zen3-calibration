@@ -128,25 +128,25 @@ class Lab:
         return np.abs(got-want).max()
 def legal_move(L,rng):
     M=list(L);n=len(M);w=rng.choice((1,1,1,2,3));i=rng.randrange(n-w);blk=M[i:i+w];del M[i:i+w];j=min(len(M),max(0,i+rng.choice((-1,1))*rng.randint(1,rng.choice((3,8,24,60)))));M[j:j]=blk;return M
+def grow(b,how):
+    """longer encodings without changing the work: d disp32 on loads, v three byte VEX, d8 / dv8 / p8 then fill lines of eight with segment prefixes"""
+    o=[]
+    for x in b:
+        if 'd' in how and '(' in x: x='{disp32} '+x
+        elif 'v' in how and not '(' in x and x.startswith(('vadd','vshuf')): x='{vex3} '+x
+        o.append(x)
+    return pad(o) if '8' in how else o
 def exp(a):
-    global SWAP
-    R={}
-    for tiles in (1,8):
-        lab=Lab(tiles,a.out);B={}
-        for mix,o in (('4.0','pddpddpddpdd'),('5.2','pdpdpdpdpdd'),('5.4','pdpdpdpdpdd')):
-            for SWAP in (False,True):
-                b=alloc(ops(o,int(mix[2]),None,0));f=lab.load([b]);od=[];pi=0
-                for g in o: od.append((g,g=='p' and pi<int(mix[2])));pi+=g=='p'
-                assert lab.check(f[0],od)<1e-4
-                n=mix+(' swap' if SWAP else '');B[n]=b;B[n+' pad8']=pad(b)
-                if mix!='5.2': B[n+' pad7']=pad(b,7)
-        b=B['4.0']
-        for n,t in (('only loads',('vmov','vbro')),('only fma',('vfma',)),('only add',('vadd',)),('fma+add',('vfma','vadd'))): B[n]=[x for x in b if x.startswith(t)]
-        B['fma+add pad8']=pad(B['fma+add']);k=list(B)
-        fs=lab.load([B[x] for x in k]);q=lab.time(fs,reps=96//tiles,trials=61);m=np.percentile(q,(10,50),1).T
-        for x,y in zip(k,m): R.setdefault(x,[]).extend(float(v) for v in y)
-    print('tiles 1: p10 p50 | tiles 8: p10 p50')
-    for x,y in R.items(): print('%-18s'%x,' '.join('%6.2f'%v for v in y))
+    R={};lab=Lab(2,a.out);B={};d=pathlib.Path('tiles')
+    # delivery alone: 264 eliminated moves of a given length
+    for n,x in (('mov 4B','vmovaps %ymm1,%ymm0'),('mov 5B','{vex3} vmovaps %ymm1,%ymm0'),('mov 6B','.byte 0x3e\n{vex3} vmovaps %ymm1,%ymm0'),('mov 7B','.byte 0x3e,0x3e\n{vex3} vmovaps %ymm1,%ymm0'),('mov 8B','.byte 0x3e,0x3e,0x3e\n{vex3} vmovaps %ymm1,%ymm0')): B[n]=[x]*264
+    B['mov 5B/6B']=[y for _ in range(132) for y in (B['mov 5B'][0],B['mov 6B'][0])]
+    for f in sorted(d.glob('*.s')):
+        b=f.read_text().split('\n')
+        for h in ('','d','v','dv','8','d8','dv8'): B[f.stem+' '+h]=grow(b,h) if h else b
+        for k in (2,4): B[f.stem+' shift%d'%k]=b[len(b)*0:]+[] if 0 else ['nopw 0(%rax,%rax)']*k+b
+    k=list(B);fs=lab.load([B[x] for x in k]);q=lab.time(fs,reps=40,trials=61);m=np.percentile(q,(10,50),1).T
+    for x,y in zip(k,m): z=sizes(B[x]) if '.byte' not in ' '.join(B[x]) else [0];R[x]=[float(v) for v in y];print('%-14s %6.2f %6.2f  bytes %d'%(x,*y,sum(z)))
     (pathlib.Path(a.out)/'exp.json').write_text(json.dumps(R))
 def main():
     a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='*',default=[]);a.add_argument('--seconds',type=float,default=100);a.add_argument('--seed',type=int,default=1);a.add_argument('--out',default='out');a.add_argument('--tiles',type=int,default=8);a.add_argument('--exp',action='store_true');a.add_argument('--cpu',type=int,default=-1);a=a.parse_args()

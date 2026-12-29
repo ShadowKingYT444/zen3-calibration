@@ -94,7 +94,7 @@ class Lab:
         for r,x in (s.b[0],s.b[1],s.b[3]): x[:]=g.uniform(-1,1,x.size)
         s.p=[x.ctypes.data_as(C.c_void_p) for _,x in s.b]
     def load(s,bodies):
-        s.n+=1;f=s.d/('v%d'%s.n);S=['.text'];[S.extend(text('f%d'%i,b,s.t)) for i,b in enumerate(bodies)]
+        s.n+=1;f=s.d/('v%d_%d'%(s.t,s.n));S=['.text'];[S.extend(text('f%d'%i,b,s.t)) for i,b in enumerate(bodies)]
         f.with_suffix('.s').write_text('\n'.join(S)+'\n.section .note.GNU-stack,"",@progbits\n');sp.run(['as',str(f)+'.s','-o',str(f)+'.o'],check=True);sp.run(['ld','-shared',str(f)+'.o','-o',str(f)+'.so'],check=True)
         l=C.CDLL(str(f)+'.so');s.keep=getattr(s,'keep',[])[-4:]+[l]
         for e in('.s','.o','.so'): f.with_suffix(e).unlink()

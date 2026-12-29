@@ -621,18 +621,23 @@ static inline __attribute__((always_inline)) void two_rows(float *t, const float
 #define T1(k) (SCR256.s.tmp+(k)*4272)
 #define T2(k) (T1(k)+17088)
 #define T3(k) (T1(k)+34176)
+static int halves_alike(const float *b);
 static __attribute__((noinline,noclone,aligned(64))) int wino256(
         const float * restrict A, const float * restrict B, float * restrict C, int check) {
     const int h=H*256;
     const int nt=((uintptr_t)C&31)==0;
+    int bad=0;
     pack_a11_s3(A);
     for(int j=0;j<H;j+=32) {
         int k=j/32;
         first_copy_store(B+j,Y[k],SCR256.s.ne1[k],T1(k),NULL,SCR256.s.a12pack);
+        bad|=halves_alike(B+j);
         p128_raw(Y[k],0,T1(k)+64,SCR256.s.a12pack+256,0,63,B+H+j,1024);
         prep_b_t31(B+H+j,256,Y[k],SCR256.s.ne5[k],SCR256.s.ne7[k]);
+        bad|=halves_alike(B+H+j);
         p128_raw(Bp,0,T2(k),A_str2,0,64,j<96?B+j+32:A+h+H,1024);
     }
+    if(__builtin_expect(bad,0)) return 1;
     pack_s1_s2(A+h+H); both_minus(xi,SCR256.s.x1,SCR256.s.x7,H);
     for(int j=96;j>=0;j-=32) {
         int k=j/32; float *c=C+h+H+j;
@@ -665,16 +670,20 @@ static __attribute__((noinline,noclone,aligned(64))) int wino256(
 
 /* Terry-Ding: columns of B whose lower half nearly repeats or negates the upper half cancel in the shared sums. 32 sampled row pairs:
  * x*x + y*y - 2.085|x||y| summed below 0 means nearly proportional,. */
-static __attribute__((noinline,section(".text.unlikely"))) int halves_alike(const float *b) {
-    const V m=_mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff)), k=_mm256_set1_ps(2.085f);
-    V s[32]={0}, lo=_mm256_setzero_ps();
-    for(int h=0;h<32;h++) { const float *v=b+(h*4+h%4)*256;
-        _Pragma("GCC unroll 4")
-        for(int j=0;j<32;j++) { const V x=_mm256_loadu_ps(v+8*j), y=_mm256_loadu_ps(v+32768+8*j);
-            s[j]=_mm256_add_ps(s[j],_mm256_fnmadd_ps(_mm256_mul_ps(_mm256_and_ps(x,m),k),_mm256_and_ps(y,m),_mm256_fmadd_ps(x,x,_mm256_mul_ps(y,y)))); }
-    }
-    for(int j=0;j<32;j++) lo=_mm256_min_ps(lo,s[j]);
-    return _mm256_movemask_ps(lo);
+static inline __attribute__((always_inline)) V near_copy(const float *v, V t) {
+    const V m=_mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff)), x=_mm256_loadu_ps(v), y=_mm256_loadu_ps(v+32768);
+    return _mm256_add_ps(t,_mm256_fnmadd_ps(_mm256_mul_ps(_mm256_and_ps(x,m),_mm256_set1_ps(2.085f)),_mm256_and_ps(y,m),_mm256_fmadd_ps(x,x,_mm256_mul_ps(y,y))));
+}
+static __attribute__((noinline,cold)) int halves_alike_all(const float *b) {
+    V s[4]={0};
+    for(int h=0;h<32;h++) for(int j=0;j<4;j++) s[j]=near_copy(b+(h*4+h%4)*256+8*j,s[j]);
+    return _mm256_movemask_ps(_mm256_or_ps(_mm256_or_ps(s[0],s[1]),_mm256_or_ps(s[2],s[3])));
+}
+/* 32 columns while the panel is cached: 8 rows first, all 32 only if those look alike */
+static __attribute__((noinline)) int halves_alike(const float *b) {
+    V p=_mm256_setzero_ps(), q=p, r=p, t=p;
+    for(int h=0;h<8;h++) { const float *v=b+(40+h%4+(h>>2)*44)*256; p=near_copy(v,p); q=near_copy(v+8,q); r=near_copy(v+16,r); t=near_copy(v+24,t); }
+    return __builtin_expect(_mm256_movemask_ps(_mm256_or_ps(_mm256_or_ps(p,q),_mm256_or_ps(r,t))),0) && halves_alike_all(b);
 }
 /* Terry-Ding: the largest stored row sum against the largest stored column sum. */
 static __attribute__((noinline)) int sums_apart(void) {
@@ -709,7 +718,7 @@ static __attribute__((noinline, cold)) int product_of_scaled(const float *A, con
     int m=((int)(a-b)+(1<<22))>>23; m=m>252?252:m<-252?-252:m;
     const int p=(m+1)>>1, q=m-p;
     times_power(even_a,A,-p); times_power(even_b,B,q);
-    wino256(even_a,even_b,C,0);
+    if(wino256(even_a,even_b,C,0)) return 1;
     if(p!=q) {
         _mm_sfence();
         for(size_t i=0;i<(size_t)256*256;i+=8) { V x=_mm256_loadu_ps(C+i); _mm256_storeu_ps(C+i,x+x); }
@@ -727,8 +736,7 @@ void challenge_gemm(const float * restrict A, const float * restrict B, float * 
         static int asked;
         if (__builtin_expect(!asked, 0)) { asked = 1; madvise(&SCR256, sizeof(SCR256), MADV_HUGEPAGE); madvise(&SCR256, sizeof(SCR256), 23); madvise(&SCR256, sizeof(SCR256), 25); }
 #endif
-        if (__builtin_expect(halves_alike(B), 0)) { gemm_fallback(A, B, C, M, N, K); return; }
-        wino256(A, B, C, 0);
+        if (__builtin_expect(wino256(A, B, C, 0), 0)) { gemm_fallback(A, B, C, M, N, K); return; }
         if (__builtin_expect(sums_apart(), 0) && product_of_scaled(A, B, C)) { gemm_fallback(A, B, C, M, N, K); return; }
         _mm_sfence();
         return;

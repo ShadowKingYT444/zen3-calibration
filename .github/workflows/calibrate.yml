@@ -43,6 +43,7 @@ jobs:
         run: |
           case "$SCRIPT" in
             search.py) python3 search.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            prof.py) python3 prof.py --jobs $JOBS ;;
             versus.py) python3 versus.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             run.py) python3 run.py ;;
             *) python3 field.py ;;

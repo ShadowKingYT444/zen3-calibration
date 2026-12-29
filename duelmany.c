@@ -19,13 +19,14 @@ int main(int c,char**v){
  int n=atoi(v[1]),pairs=atoi(v[2]),nc=c-5;size_t z=(size_t)n*n;st=strtoull(v[3],0,10)*0x9E3779B97F4A7C15ull|1;
  float *a,*b,*o,*r;if(posix_memalign((void**)&a,64,z*4)||posix_memalign((void**)&b,64,z*4)||posix_memalign((void**)&o,64,z*4)||posix_memalign((void**)&r,64,z*4))return 3;
  for(size_t i=0;i<z;i++){a[i]=val();b[i]=val();}
+ int any=getenv("ANY")!=0; /* ANY: also time kernels that differ only by rounding, reported as 2 */
  int *ok=calloc(nc,sizeof(int));gemm*f=calloc(nc,sizeof(gemm)),ref=0;
  for(int i=0;i<nc;i++){fflush(stdout);pid_t p=fork();
   if(!p){alarm(20);gemm R=get(v[4]),F=get(v[5+i]);int bad=0;
    for(int k=0;k<3;k++){float s=k==2?1000.f:1.f;if(k)for(size_t j=0;j<z;j++){a[j]=val()*s;b[j]=val()*s;}
-    memset(o,255,z*4);memset(r,255,z*4);R(a,b,r,n,n,n);F(a,b,o,n,n,n);bad|=memcmp(o,r,z*4)!=0;}
-   _exit(bad);}
-  int s;waitpid(p,&s,0);ok[i]=WIFEXITED(s)&&WEXITSTATUS(s)==0;}
+    memset(o,255,z*4);memset(r,255,z*4);R(a,b,r,n,n,n);F(a,b,o,n,n,n);if(memcmp(o,r,z*4)){double e=0;for(size_t j=0;j<z;j++){double d=fabs((double)o[j]-r[j])/((double)s*s);if(!(d<=e))e=d;}bad|=(any&&e<2e-3)?2:1;}}
+   _exit((bad&1)?1:bad);}
+  int s;waitpid(p,&s,0);ok[i]=WIFEXITED(s)?(WEXITSTATUS(s)==0?1:WEXITSTATUS(s)==2?2:0):0;}
  ref=get(v[4]);for(int i=0;i<nc;i++)if(ok[i])f[i]=get(v[5+i]);
  int calls=(int)((n<=128?5e5:1.5e6)/(2.0*n*n*n/110));if(calls<1)calls=1;double *g=malloc(sizeof(double)*pairs*nc);
  ref(a,b,o,n,n,n);for(int i=0;i<nc;i++)if(ok[i])f[i](a,b,o,n,n,n);
@@ -34,5 +35,5 @@ int main(int c,char**v){
    for(int h=0;h<4;h++){int w=(h==1||h==2)^(p&1);gemm F=w?f[i]:ref;F(a,b,o,n,n,n);double u=cpu();for(int k=0;k<calls;k++)F(a,b,o,n,n,n);t[w]+=cpu()-u;}
    g[i*pairs+p]=100*(t[0]/t[1]-1);}}
  for(int i=0;i<nc;i++){if(!ok[i]){printf("%d 0 0 0 0\n",i);continue;}int w=0;for(int p=0;p<pairs;p++)w+=g[i*pairs+p]>0;
-  qsort(g+i*pairs,pairs,8,cmp);printf("%d 1 %.4f %d %d\n",i,(g[i*pairs+pairs/2]+g[i*pairs+(pairs-1)/2])/2,w,pairs);}
+  qsort(g+i*pairs,pairs,8,cmp);printf("%d %d %.4f %d %d\n",i,ok[i],(g[i*pairs+pairs/2]+g[i*pairs+(pairs-1)/2])/2,w,pairs);}
  return 0;}

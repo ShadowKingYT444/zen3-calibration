@@ -65,6 +65,16 @@ def free(x,y):
     return True
 def load(text):
     """Lines and straight-line regions of (line index). Several instructions on one line are separated first."""
+    mac={}
+    for m in re.finditer(r'^\.macro (\w+) ([\w,]+)\n([^\n]*)\n\.endm$',text,re.M): mac[m[1]]=(m[2].split(','),m[3])
+    def expand(l):
+        """Open single-instruction assembler macros so that their operands are visible."""
+        p=l.strip().split(None,1)
+        if not p or p[0] not in mac: return l
+        n,b=mac[p[0]];v=split(p[1]) if len(p)>1 else []
+        if len(v)!=len(n): return l
+        return '\t'+re.sub(r'\\(\w+)',lambda q:v[n.index(q[1])],b)
+    if mac: text='\n'.join(';'.join(expand(t) for t in l.split(';')) if '"' not in l and '#' not in l else l for l in text.split('\n'))
     L=[]
     for l in text.split('\n'):
         t=l.split('#')[0]

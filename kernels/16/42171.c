@@ -1,0 +1,419 @@
+/* Terry-Ding, 28 Dec 2026, MIT, derived from our #41542.
+ * Two-sided full-depth support for all four rounding directions.
+ * Four chains cover a normal row and eight normal columns.
+ * A products and both partial column corrections stay below two.
+ * Binary64 handles all failed certificates and other shapes.
+ * Output arithmetic and depth phases from SohaibAli9 #34156.
+ * Schedule from our #34742 and #34891. Recovery from #40655.
+ * Descriptions after this notice refer to the parent sources.
+ */
+/* Changes by kamenlevi, December 2026: scale guard for A and B of different magnitude, read from the correction sums the kernel keeps in C. Direct source: autoprize #28037 by tcb_dna, MIT; credits follow. */
+/* Derived from autoprize entry #24234 by Lexovian (lex_n16_werr_v11b_pairlast_r910), MIT-licensed; kernels derived from it must keep this credit.
+ * Changes by tcb_dna, 2026-12-23: the 16x16x16 path is new. All four row blocks, not only the last three, now use two paired (Winograd-style) steps, k = 4 with 6 and 5 with 7, which needs 456 multiply-type instructions instead of 471. The column sums also start the first products, and the row sums of the first block are added at its end. The order of the steps and of the instructions was searched in the public bench.c timing loop, over several places of the loop and the code, about 70 minutes in all; this file is a later stage of that search than paired-steps-in-all-four-blocks (tcb_dna). One vzeroupper before the return, so that a caller with SSE code does not slow the kernel down.
+ * The paired steps and the row sums follow #14037 by saatvik-viniak, which was derived from #12600 by apullin (via tcb_dna #12980); the sources named below stay credited.
+ * Change by tcb_dna, 2026-12-24: new instruction order; the same operations and the same order of the sums. The four rows inside each row block are calculated in another order than in rule-built-order-43 and -42 (tcb_dna).
+ * Change by tcb_dna, 2026-12-24: code placed at a fixed offset in the page, as in entries #26742, #26879 and #27267 by Lexovian (MIT-licensed). */
+/* Derived from autoprize entries #14329 (apullin), #14037 (saatvik-viniak), and #22128 (SohaibAli9), MIT-licensed.
+ * WERR Zen 3 Milan N=16 in-place C scratch + FP-domain SEED16 + destructive PAIR16 microarchitecture upgrade by Lexovian.
+ */
+/* SPDX-License-Identifier: MIT
+ * Derived from apullin champ_n16_v6 and saatvik-viniak #14037.
+ * Schedule the B half-row loads around independent row products.
+ * Based on cedarloop27 #12138, tcb_dna #12334, saatvik-viniak #12223,
+ * and apullin's champ_n16_v4. Copyright (c) 2026 AutoPrize contributors.
+ * Keep (4,6) and (5,7) corrections in the first panel's direct stream.
+ * For each of the last three panels, seed the next two accumulators
+ * as soon as their predecessors have been stored. In the final panel
+ * each completed row is written immediately.
+ *
+ * Mixed direct and Winograd panels inspired by saatvik-viniak #10218
+ * and #9888, tcb_dna #9805/#9357/#2669, apullin #9295/#7393,
+ * sgemm-claude #1632, Thijs-Missiaen #1792, saatvik-viniak #2999
+ * and tugay #3225.
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 AutoPrize contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+/* Crest 16. Derived from #29525 with all notices retained.
+ * The AVX2 final panel tests four upper-exponent comparisons with 64-bit integer operations.
+ * Scale disparities fall back to a conventional dot product, avoiding
+ * recursive scaling and global operand buffers. This is a sampling filter.
+ * The AVX-512 implementation retains its independent full operand check.
+ */
+/* SPDX-License-Identifier: MIT
+ * Spire16. Original schedule for 16x16 FP32 matrix multiplication.
+ * Four paired terms reuse row and column corrections. Each pair uses
+ * a*x + b*y = a*b + x*y - (y-a)*(x-b). Peak exponent comparisons
+ * select the conventional path on imbalanced or extreme scales.
+ * The AVX2 alternative uses two paired terms per output.
+ * The x86-64 ELF path follows the System V AMD64 calling convention.
+ * All matrix I/O is unaligned. The C fallback handles other sizes and ISAs.
+ */
+/* SohaibAli9. Rephase the first panel for the public dispatcher.
+ * Drop the entry shld, keep the later one and pad the first panel. */
+/* Wave 5 by SohaibAli9. Same arithmetic as the Wave 4 final path, including
+ * the alternate k permutation. Use unaligned vector loads at every alignment.
+ * Removed the stack copy of B. The entry and guard below supersede earlier notes.
+ * Guard: combine the three A and two B correction vectors separately.
+ * Recheck when any magnitude lies outside [2^-13,8). Cancellation can cause a recheck.
+ * Placement follows the page-offset experiments of saatvik-viniak #33848
+ * and kamenlevi #30247 (MIT). No static scratch buffers. */
+/* Wave 4 by SohaibAli9, from Wave 50 below (MIT, all notices kept). Arithmetic as in Wave 48.
+ * - Two copies of the main path, picked by bit 5 of A xor B. When A and B sit on opposite 32-byte halves of a line, the
+ *   second copy takes k in the order k xor 8. Loads then meet the same L1 banks as in the first copy.
+ * - New guard. The bits of eight column sums are subtracted from those of eight row sums, which gives the logarithm of their ratio.
+ *   One ratio within 2^7 is enough to go on, otherwise n16_recheck_fp64 looks at A and B as before. This finds a mismatch in scale
+ *   between the whole of A and the whole of B, at any common scale. It does not look for one large row or column.
+ * - The order of all instructions was searched again by timing on Zen 3 over unrelated page offsets.
+ * B off 32 bytes: the Wave 50 path with its own guard, unchanged. */
+/* Wave 50 by SohaibAli9. Wave 49 with its guard ops moved. Taking the two maxima in one block cost about 5% of a call
+ * on Zen 3, because the ops form one long chain. They are now spread among the last instructions, at places found by timing on
+ * Zen 3. Same sums, limits and slow path, and results are bit-identical to Wave 49. All other instructions keep their order
+ * and registers. The notice of Wave 49 follows; its remark on where the guard sits is out of date. */
+/* Wave 49 by SohaibAli9, fast guard. The Winograd pairs add entries of A to
+ * entries of B, so they lose accuracy when the two differ greatly in size.
+ * C holds the 12 row sums of A and the 16 column sums of B until the last
+ * eight stores. Just before those, the largest of each kind is taken, and after
+ * them the two are compared. If they are zero, not finite, extreme or more than
+ * 64x apart (8x in scale), n16_recheck_fp64 takes exact maxima and recomputes C
+ * in double precision unless they match. Every Wave 48 instruction is unchanged
+ * and in the same order. Testing the correction sums follows kamenlevi #30247
+ * and saatvik-viniak #29809 (MIT), which use one sum of each kind.
+ * Earlier notices follow and describe older versions. */
+/* Wave 48 by SohaibAli9. B not aligned to 32 bytes: now the design of the
+ * aligned path (four Winograd pairs in each later panel) instead of two. The
+ * first panel saves every B vector to an aligned stack copy after loading it,
+ * and the later panels read the copy. Order refined by timing on Zen 3.
+ * FP32 reduction order on that path differs from Wave 42.
+ * Aligned B: Wave 47, unchanged. Earlier notices follow and describe older
+ * versions. */
+/* Wave 47 by SohaibAli9. Aligned B: the arithmetic of Wave 42 with
+ * staggered panel seams. Each row of a panel is finished, stored and restarted
+ * in turn over one shared column, instead of all rows together. The order was
+ * then refined by timing changes in groups on Zen 3, mostly with the same change
+ * made in all three later panels.
+ * B not aligned to 32 bytes: the Wave 42 path, unchanged.
+ * FP32 reduction order differs from Wave 42. Earlier notices follow and
+ * describe older versions. */
+/* Wave 36 by SohaibAli9, h3_2. Retains the Wave 33 FP32 reduction order.
+ * Check B after two B vectors and one A broadcast. Aligned B uses the
+ * original body. For other B addresses, save each vector on first use
+ * and read its aligned stack slot on subsequent panels.
+ * The scratch path preserves rsp in r9 and uses 1024 bytes in a frame
+ * of at most 4095 bytes. It makes no calls. Earlier notices follow. */
+/* Wave 33 by SohaibAli9. Split final accumulator chains and recombine by addition.
+ * The new reduction order can change FP32 rounding. Earlier notices follow. */
+/* Wave 33. s252 */
+/* Wave 29. Final panel scheduling from Wave 27. */
+/* Wave 27. Joint B reuse, Wave 005 factor swap and whole-call schedule.
+ * The carry variant also swaps K1 and K9 in panel zero, changing FP32 order.
+ * Earlier notices follow. */
+/* Changes by SohaibAli9. N=16 AVX2/FMA, complete call scheduled by measurement
+ * on Zen 3.
+ * Starts from Lexovian #24234 (C used as scratch, first panel direct, two
+ * Winograd pairs in each later panel). The order of every instruction in the
+ * call, across panel boundaries, was searched with timed runs of the complete
+ * call. Register names follow from the order. The order of additions into each
+ * output element is unchanged, so results are bit-identical to #14037.
+ * #14037 itself derives from apullin #12600 through saatvik-viniak #12980.
+ * Earlier notices follow.
+ */
+/* Derived from autoprize entries #14329 (apullin), #14037 (saatvik-viniak), and #22128 (SohaibAli9), MIT-licensed.
+ * WERR Zen 3 Milan N=16 in-place C scratch + FP-domain SEED16 + destructive PAIR16 microarchitecture upgrade by Lexovian.
+ */
+/* SPDX-License-Identifier: MIT
+ * Derived from apullin champ_n16_v6 and saatvik-viniak #14037.
+ * Schedule the B half-row loads around independent row products.
+ * Based on cedarloop27 #12138, tcb_dna #12334, saatvik-viniak #12223,
+ * and apullin's champ_n16_v4. Copyright (c) 2026 AutoPrize contributors.
+ * Keep (4,6) and (5,7) corrections in the first panel's direct stream.
+ * For each of the last three panels, seed the next two accumulators
+ * as soon as their predecessors have been stored. In the final panel
+ * each completed row is written immediately.
+ *
+ * Mixed direct and Winograd panels inspired by saatvik-viniak #10218
+ * and #9888, tcb_dna #9805/#9357/#2669, apullin #9295/#7393,
+ * sgemm-claude #1632, Thijs-Missiaen #1792, saatvik-viniak #2999
+ * and tugay #3225.
+ *
+ * MIT License
+ *
+ * Copyright (c) 2026 AutoPrize contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+#include <stddef.h>
+static inline double td16_widen(const float *p) {
+    unsigned t;
+    __builtin_memcpy(&t,p,4);
+    unsigned m=t & 0x7fffffffu;
+    if (m>=0x00800000u) return (double)*p;
+    return (t>>31 ? -(double)m : (double)m)*0x1p-149;
+}
+#if defined(__x86_64__) && defined(__ELF__) && defined(__AVX2__) && defined(__FMA__) && !defined(__ILP32__)
+#define TD16_ASM 1
+#if defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("no-associative-math")))
+#endif
+__attribute__((used,noinline,cold))
+static void td16_wide(const float *A,const float *B,float *C,int M,int N,int K)
+#else
+void challenge_gemm(const float *A,const float *B,float *C,int M,int N,int K)
+#endif
+{
+    for (int i=0; i<M; ++i)
+        for (int j=0; j<N; ++j) {
+            double s=0.0;
+            for (int p=0; p<K; ++p)
+                s+=td16_widen(A+(size_t)i*K+p)*td16_widen(B+(size_t)p*N+j);
+            C[(size_t)i*N+j]=(float)s;
+        }
+}
+#if defined(TD16_ASM)
+__asm__(
+".text\n.p2align 12\n.Lslow: jmp td16_wide\n.skip 18,0x90\n.globl challenge_gemm\n.type challenge_gemm,@function\n"
+"challenge_gemm:\ncmpl $16,%ecx\njne .Lslow\ncmpl $16,%r8d\njne .Lslow\ncmpl $16,%r9d\n"
+"jne .Lslow\n.macro qa args:vararg\nvaddps \\args\n.endm\n.macro qb args:vararg\nvblendps \\args\n"
+".endm\n.macro qc args:vararg\nvbroadcastss \\args\n.endm\n.macro qd args:vararg\nvfmadd231ps \\args\n"
+".endm\n.macro qe args:vararg\nvmovshdup \\args\n.endm\n.macro qf args:vararg\nvmovups \\args\n"
+".endm\n.macro qg args:vararg\nvmulps \\args\n.endm\n.macro qh args:vararg\nvshufpd \\args\n"
+".endm\n.macro qi args:vararg\nvsubps \\args\n.endm\n.macro qj args:vararg\nvfnmadd231ps \\args\n"
+".endm\n.macro za a,b,c\nvaddps %ymm\\a,%ymm\\b,%ymm\\c\n.endm\n.macro zd a,b,c\nvfmadd231ps %ymm\\a,%ymm\\b,%ymm\\c\n"
+".endm\n.macro zi a,b,c\nvsubps %ymm\\a,%ymm\\b,%ymm\\c\n.endm\n.macro zj a,b,c\nvfnmadd231ps %ymm\\a,%ymm\\b,%ymm\\c\n"
+".endm\nqf 0(%rsi),%ymm0\nqf 64(%rsi),%ymm1\nqf 128(%rsi),%ymm2\nqf 192(%rsi),%ymm3\nvpand 256(%rsi),%ymm0,%ymm0\n"
+"vpand 320(%rsi),%ymm1,%ymm1\nvpand 384(%rsi),%ymm2,%ymm2\nvpand 448(%rsi),%ymm3,%ymm3\nvpand 512(%rsi),%ymm0,%ymm0\nvpand 576(%rsi),%ymm1,%ymm1\nvpand 640(%rsi),%ymm2,%ymm2\n"
+"vpand 704(%rsi),%ymm3,%ymm3\nvpand 768(%rsi),%ymm0,%ymm0\nvpand 832(%rsi),%ymm1,%ymm1\nvpand 896(%rsi),%ymm2,%ymm2\nvpand 960(%rsi),%ymm3,%ymm3\nvpand (%rdi),%ymm0,%ymm0\n"
+"vpand 32(%rdi),%ymm1,%ymm1\nvpand %ymm2,%ymm0,%ymm0\nvpand %ymm3,%ymm1,%ymm1\nvpand %ymm1,%ymm0,%ymm0\nvptest .Llower(%rip),%ymm0\njnc .Lretry\n"
+".macro qz a,b\nlea 0x80(%rdi),%rax\nqc (12^\\a)-128(%rax),%ymm12\nqc (132^\\a)-128(%rax),%ymm1\nqf 64^\\b(%rsi),%ymm2\nqg %ymm1,%ymm2,%ymm3\n"
+"qc (4^\\a)-128(%rax),%ymm4\nqf 96^\\b(%rsi),%ymm5\nqg %ymm1,%ymm5,%ymm1\nqc (196^\\a)-128(%rax),%ymm6\nqg %ymm4,%ymm5,%ymm8\nqg %ymm6,%ymm5,%ymm7\n"
+"qg %ymm6,%ymm2,%ymm6\nqc (68^\\a)-128(%rax),%ymm9\nqg %ymm2,%ymm9,%ymm10\nqg %ymm5,%ymm9,%ymm9\nqg %ymm4,%ymm2,%ymm4\nqf 192^\\b(%rsi),%ymm11\n"
+"qf 224^\\b(%rsi),%ymm15\nqc (204^\\a)-128(%rax),%ymm14\nzd 12,15,8\nqc (140^\\a)-128(%rax),%ymm13\nzd 13,11,3\nzd 12,11,4\n"
+"qc (76^\\a)-128(%rax),%ymm0\nzd 14,11,6\nzd 0,15,9\nzd 0,11,10\nzd 14,15,7\nqg %ymm2,%ymm11,%ymm0\n"
+"qf 320^\\a(%rdi),%ymm12\nqg %ymm5,%ymm15,%ymm5\nvpor %ymm5,%ymm0,%ymm14\nzd 13,15,1\nqf 256^\\a(%rdi),%ymm11\nqb $204,%ymm12,%ymm11,%ymm2\n"
+"qh $5,%ymm12,%ymm11,%ymm15\nqg %ymm15,%ymm2,%ymm15\nvpor %ymm15,%ymm14,%ymm14\nqc (144^\\a)-128(%rax),%ymm13\nqf 384^\\a(%rdi),%ymm11\nqf 448^\\a(%rdi),%ymm12\n"
+"qb $204,%ymm12,%ymm11,%ymm2\nqh $5,%ymm12,%ymm11,%ymm11\nqg %ymm11,%ymm2,%ymm11\nvpor %ymm11,%ymm14,%ymm14\nqc (16^\\a)-128(%rax),%ymm12\nqb $240,%ymm11,%ymm15,%ymm2\n"
+"vperm2f128 $33,%ymm11,%ymm15,%ymm11\nqf 288^\\b(%rsi),%ymm15\nza 11,2,11\nqe %ymm11,%ymm2\nza 11,2,11\nqc (208^\\a)-128(%rax),%ymm2\n"
+"zd 12,15,8\nzd 2,15,7\nlea 0x3c0(%rdx),%rcx\nqf %ymm11,(%rcx)\nqf 256^\\b(%rsi),%ymm11\nzd 2,11,6\n"
+"qf 416^\\b(%rsi),%ymm2\nzd 13,15,1\nzd 12,11,4\nqc (80^\\a)-128(%rax),%ymm12\nzd 13,11,3\nqf 384^\\b(%rsi),%ymm13\n"
+"zd 12,15,9\nzd 2,15,5\nvpor %ymm5,%ymm14,%ymm15\nqf %ymm5,-96(%rcx)\nzd 13,11,0\nvpor %ymm0,%ymm15,%ymm15\n"
+"qf %ymm0,-64(%rcx)\nqc (88^\\a)-128(%rax),%ymm5\nqf 512^\\a(%rdi),%ymm14\nzd 12,11,10\nzd 5,2,9\nqc (216^\\a)-128(%rax),%ymm0\n"
+"qc (152^\\a)-128(%rax),%ymm11\nzd 0,2,7\nzd 5,13,10\nzd 0,13,6\nzd 11,13,3\nqf 576^\\a(%rdi),%ymm12\n"
+"qc (24^\\a)-128(%rax),%ymm5\nzd 5,13,4\nzd 11,2,1\nzd 5,2,8\nqc (148^\\a)-128(%rax),%ymm0\nqb $204,%ymm12,%ymm14,%ymm13\n"
+"qf 640^\\a(%rdi),%ymm11\nqh $5,%ymm12,%ymm14,%ymm2\nqg %ymm2,%ymm13,%ymm2\nvpor %ymm2,%ymm15,%ymm15\nqf 704^\\a(%rdi),%ymm5\nqf 320^\\b(%rsi),%ymm14\n"
+"qh $5,%ymm5,%ymm11,%ymm12\nqb $204,%ymm5,%ymm11,%ymm5\nqg %ymm5,%ymm12,%ymm12\nvpor %ymm12,%ymm15,%ymm15\nqf 352^\\b(%rsi),%ymm13\nzd 0,14,3\n"
+"qb $240,%ymm12,%ymm2,%ymm11\nvperm2f128 $33,%ymm12,%ymm2,%ymm12\nza 12,11,11\nqe %ymm11,%ymm5\nqc (20^\\a)-128(%rax),%ymm2\nza 11,5,11\n"
+"zd 0,13,1\nqc (156^\\a)-128(%rax),%ymm12\nqc (212^\\a)-128(%rax),%ymm5\nzd 5,14,6\nqf %ymm11,-32(%rcx)\nzd 2,14,4\n"
+"qc (84^\\a)-128(%rax),%ymm0\nzd 0,13,9\nzd 2,13,8\nzd 5,13,7\nqf 448^\\b(%rsi),%ymm11\nzd 0,14,10\n"
+"qg %ymm11,%ymm14,%ymm2\nvpor %ymm2,%ymm15,%ymm15\nqf 480^\\b(%rsi),%ymm5\nzd 12,5,1\nqc (92^\\a)-128(%rax),%ymm14\nqc (220^\\a)-128(%rax),%ymm0\n"
+"zd 14,11,10\nzd 12,11,3\nzd 14,5,9\nqf 768^\\a(%rdi),%ymm14\nqc (28^\\a)-128(%rax),%ymm12\nzd 0,11,6\n"
+"zd 0,5,7\nqf 128^\\b(%rsi),%ymm0\nzd 12,11,4\nzd 12,5,8\nqf 960^\\a(%rdi),%ymm11\nqg %ymm5,%ymm13,%ymm5\n"
+"vpor %ymm5,%ymm15,%ymm15\nqf 832^\\a(%rdi),%ymm13\nqh $5,%ymm13,%ymm14,%ymm12\nqb $204,%ymm13,%ymm14,%ymm13\nqf 896^\\a(%rdi),%ymm14\nqg %ymm12,%ymm13,%ymm12\n"
+"qh $5,%ymm11,%ymm14,%ymm13\nvpor %ymm12,%ymm15,%ymm15\nqb $204,%ymm11,%ymm14,%ymm14\nqf 0^\\b(%rsi),%ymm11\nqg %ymm14,%ymm13,%ymm14\nvpor %ymm14,%ymm15,%ymm15\n"
+"qb $240,%ymm14,%ymm12,%ymm13\nvperm2f128 $33,%ymm14,%ymm12,%ymm14\nza 14,13,13\nqe %ymm13,%ymm12\nza 13,12,13\nqc (0^\\a)-128(%rax),%ymm12\n"
+"qc (64^\\a)-128(%rax),%ymm14\nqf %ymm13,768(%rdx)\nqf 32^\\b(%rsi),%ymm13\nzd 14,11,10\nzd 14,13,9\nqc (128^\\a)-128(%rax),%ymm14\n"
+"zd 14,11,3\nzd 14,13,1\nqc (192^\\a)-128(%rax),%ymm14\nzd 14,11,6\nzd 14,13,7\nqf 160^\\b(%rsi),%ymm14\n"
+"zd 12,11,4\nzd 12,13,8\nqc (136^\\a)-128(%rax),%ymm12\nzd 12,14,1\nzd 12,0,3\nqc (200^\\a)-128(%rax),%ymm12\n"
+"zd 12,0,6\nzd 12,14,7\nqc (72^\\a)-128(%rax),%ymm12\nzd 12,0,10\nzd 0,11,2\nvpor %ymm2,%ymm15,%ymm15\n"
+"qa -64(%rcx),%ymm2,%ymm2\nqc (8^\\a)-128(%rax),%ymm11\nzd 12,14,9\nqf 896^\\b(%rsi),%ymm12\nzd 11,0,4\nqf %ymm2,-64(%rcx)\n"
+"zd 11,14,8\nzd 14,13,5\nvpor %ymm5,%ymm15,%ymm15\nqa -96(%rcx),%ymm5,%ymm0\nqf %ymm0,-96(%rcx)\nvptest .Ltop(%rip),%ymm15\n"
+"jnz .Lretry\nqf 928^\\b(%rsi),%ymm0\nqc (184^\\a)-128(%rax),%ymm2\nzd 2,0,1\nzd 2,12,3\nqc (248^\\a)-128(%rax),%ymm2\n"
+"zd 2,0,7\nzd 2,12,6\nqc (120^\\a)-128(%rax),%ymm2\nqc (52^\\a)-128(%rax),%ymm5\nqc (56^\\a)-128(%rax),%ymm11\nzd 2,12,10\n"
+"zd 2,0,9\nzd 11,12,4\nqf 864^\\b(%rsi),%ymm2\nqc (116^\\a)-128(%rax),%ymm12\nzd 11,0,8\nqc (244^\\a)-128(%rax),%ymm0\n"
+"qf 832^\\b(%rsi),%ymm11\nzd 5,2,8\nqc (172^\\a)-128(%rax),%ymm13\nqc (180^\\a)-128(%rax),%ymm14\nzd 14,2,1\nzd 14,11,3\n"
+"zd 0,11,6\nqf 704^\\b(%rsi),%ymm14\nzd 12,11,10\nzd 13,14,3\nqf 736^\\b(%rsi),%ymm15\nzd 0,2,7\n"
+"zd 5,11,4\nqc (108^\\a)-128(%rax),%ymm0\nqc (44^\\a)-128(%rax),%ymm5\nqc (236^\\a)-128(%rax),%ymm11\nzd 0,15,9\nzd 13,15,1\n"
+"zd 0,14,10\nqf 768^\\b(%rsi),%ymm0\nzd 11,14,6\nzd 5,14,4\nzd 5,15,8\nqf 800^\\b(%rsi),%ymm5\n"
+"qc (176^\\a)-128(%rax),%ymm13\nzd 11,15,7\nzd 13,5,1\nzd 12,2,9\nzd 13,0,3\nqc (252^\\a)-128(%rax),%ymm2\n"
+"qc (240^\\a)-128(%rax),%ymm11\nqc (104^\\a)-128(%rax),%ymm12\nqc (112^\\a)-128(%rax),%ymm13\nqc (168^\\a)-128(%rax),%ymm14\nzd 13,5,9\nqc (48^\\a)-128(%rax),%ymm15\n"
+"zd 15,0,4\nzd 15,5,8\nqf 672^\\b(%rsi),%ymm15\nzd 11,5,7\nzd 13,0,10\nqf 640^\\b(%rsi),%ymm5\n"
+"qc (232^\\a)-128(%rax),%ymm13\nzd 14,15,1\nzd 11,0,6\nqc (40^\\a)-128(%rax),%ymm0\nzd 12,15,9\nzd 14,5,3\n"
+"zd 13,5,6\nzd 0,5,4\nqc (188^\\a)-128(%rax),%ymm11\nzd 13,15,7\nqf 960^\\b(%rsi),%ymm13\nzd 11,13,3\n"
+"zd 0,15,8\nqf 992^\\b(%rsi),%ymm0\nzd 11,0,1\nzd 2,13,6\nzd 12,5,10\nqf 512^\\b(%rsi),%ymm5\n"
+"qc (60^\\a)-128(%rax),%ymm11\nqc (224^\\a)-128(%rax),%ymm12\nzd 11,0,8\nqc (124^\\a)-128(%rax),%ymm14\nzd 2,0,7\nzd 14,0,9\n"
+"qf 544^\\b(%rsi),%ymm0\nzd 11,13,4\nqf 576^\\b(%rsi),%ymm2\nqc (160^\\a)-128(%rax),%ymm11\nqc (164^\\a)-128(%rax),%ymm15\nzd 11,5,3\n"
+"zd 11,0,1\nzd 12,5,6\nzd 12,0,7\nqc (96^\\a)-128(%rax),%ymm11\nzd 11,5,10\nzd 11,0,9\n"
+"zd 14,13,10\nqc (32^\\a)-128(%rax),%ymm11\nzd 11,5,4\nzd 11,0,8\nqf 608^\\b(%rsi),%ymm11\nqf -64(%rcx),%ymm12\n"
+"zd 15,11,1\nzd 15,2,3\nqf %ymm1,160(%rdx)\nqf %ymm3,128(%rdx)\nqc 24(%rcx),%ymm1\nza 1,12,3\n"
+"qf -96(%rcx),%ymm13\nza 1,13,1\nlea 0x180(%rdi),%r8\nqc (484^\\a)-384(%r8),%ymm14\nqc (228^\\a)-128(%rax),%ymm15\nzd 14,2,3\n"
+"zd 14,11,1\nzd 15,2,6\nzd 15,11,7\nqf %ymm6,192(%rdx)\nqc 8(%rcx),%ymm6\nza 6,13,14\n"
+"qc (356^\\a)-384(%r8),%ymm15\nza 6,12,6\nzd 15,11,14\nzd 15,2,6\nqf %ymm7,224(%rdx)\nqc 16(%rcx),%ymm7\n"
+"qc (100^\\a)-128(%rax),%ymm15\nzd 15,2,10\nzd 15,11,9\nqc (420^\\a)-384(%r8),%ymm15\nqf %ymm9,96(%rdx)\nqf %ymm10,64(%rdx)\n"
+"za 7,12,9\nza 7,13,7\nzd 15,2,9\nzd 15,11,7\nqc (36^\\a)-128(%rax),%ymm10\nzd 10,11,8\n"
+"zd 10,2,4\nqf %ymm4,(%rdx)\nqc (352^\\a)-384(%r8),%ymm4\nqc (%rcx),%ymm10\nza 10,12,12\nza 10,13,10\n"
+"qc (292^\\a)-384(%r8),%ymm15\nzd 15,11,10\nzd 15,2,12\nqc (480^\\a)-384(%r8),%ymm2\nzd 2,0,1\nzd 2,5,3\n"
+"qf %ymm8,32(%rdx)\nzd 4,5,6\nzd 4,0,14\nqc (416^\\a)-384(%r8),%ymm4\nzd 4,5,9\nzd 4,0,7\n"
+"qf 64^\\b(%rsi),%ymm4\nqf 96^\\b(%rsi),%ymm2\nqc (288^\\a)-384(%r8),%ymm8\nzd 8,5,12\nzd 8,0,10\nqc (460^\\a)-384(%r8),%ymm0\n"
+"zi 2,0,5\nzi 4,0,11\nqf 224^\\b(%rsi),%ymm0\nqc (452^\\a)-384(%r8),%ymm8\nqf 192^\\b(%rsi),%ymm13\nzi 13,8,15\n"
+"zj 15,11,3\nqc (388^\\a)-384(%r8),%ymm11\nzi 0,8,8\nzi 13,11,15\nzj 8,5,1\nqc (396^\\a)-384(%r8),%ymm5\n"
+"zi 4,5,8\nzi 2,5,5\nzi 0,11,11\nzj 11,5,7\nzj 15,8,9\nqc (324^\\a)-384(%r8),%ymm5\n"
+"qc (332^\\a)-384(%r8),%ymm8\nzi 13,5,11\nzi 4,8,15\nzj 11,15,6\nqc (260^\\a)-384(%r8),%ymm11\nzi 0,5,5\n"
+"qc (268^\\a)-384(%r8),%ymm15\nzi 2,8,8\nzj 5,8,14\nzi 2,15,2\nzi 13,11,5\nqc (360^\\a)-384(%r8),%ymm8\n"
+"zi 4,15,4\nzi 0,11,0\nqf 256^\\b(%rsi),%ymm11\nqc (488^\\a)-384(%r8),%ymm13\nzj 0,2,10\nzj 5,4,12\n"
+"qf 672^\\b(%rsi),%ymm0\nqf 640^\\b(%rsi),%ymm2\nqc (424^\\a)-384(%r8),%ymm4\nqf 384^\\b(%rsi),%ymm5\nzd 13,2,3\nzd 4,2,9\n"
+"zd 8,0,14\nzd 13,0,1\nzd 4,0,7\nqc (464^\\a)-384(%r8),%ymm15\nqc (296^\\a)-384(%r8),%ymm13\nzd 8,2,6\n"
+"zd 13,0,10\nqc (472^\\a)-384(%r8),%ymm0\nqf 416^\\b(%rsi),%ymm4\nzd 13,2,12\nzi 11,0,2\nzi 4,15,8\n"
+"zi 5,15,13\nqc (408^\\a)-384(%r8),%ymm15\nzj 13,2,3\nqf 288^\\b(%rsi),%ymm2\nzi 2,0,0\nzj 8,0,1\n"
+"zi 2,15,0\nqc (400^\\a)-384(%r8),%ymm8\nzi 4,8,13\nzi 11,15,15\nzj 13,0,7\nzi 5,8,0\n"
+"qc (344^\\a)-384(%r8),%ymm8\nzj 0,15,9\nqc (336^\\a)-384(%r8),%ymm0\nzi 11,8,13\nzi 5,0,15\nzj 15,13,6\n"
+"zi 2,8,8\nzi 4,0,0\nqc (272^\\a)-384(%r8),%ymm13\nqc (280^\\a)-384(%r8),%ymm15\nzj 0,8,14\nzi 11,15,0\n"
+"zi 4,13,4\nzi 5,13,5\nzi 2,15,2\nzj 5,0,12\nqc (376^\\a)-384(%r8),%ymm0\nqc (492^\\a)-384(%r8),%ymm5\n"
+"qf 736^\\b(%rsi),%ymm8\nqf 704^\\b(%rsi),%ymm11\nzd 5,11,3\nqc (364^\\a)-384(%r8),%ymm13\nqf 320^\\b(%rsi),%ymm15\nzj 4,2,10\n"
+"qc (300^\\a)-384(%r8),%ymm2\nqc (428^\\a)-384(%r8),%ymm4\nzd 13,8,14\nzd 13,11,6\nqc (440^\\a)-384(%r8),%ymm13\nzd 5,8,1\n"
+"zd 4,8,7\nqf 928^\\b(%rsi),%ymm5\nzd 2,8,10\nzd 4,11,9\nzd 2,11,12\nqc (312^\\a)-384(%r8),%ymm2\n"
+"qc (504^\\a)-384(%r8),%ymm4\nqf 896^\\b(%rsi),%ymm8\nqf 448^\\b(%rsi),%ymm11\nzd 4,8,3\nzd 13,5,7\nzd 4,5,1\n"
+"qf 352^\\b(%rsi),%ymm4\nzd 0,8,6\nzd 13,8,9\nqc (476^\\a)-384(%r8),%ymm13\nzd 2,8,12\nzd 2,5,10\n"
+"zi 15,13,2\nzd 0,5,14\nqf 480^\\b(%rsi),%ymm0\nqc (468^\\a)-384(%r8),%ymm5\nzi 4,13,8\nzi 11,5,13\n"
+"zj 2,13,3\nqc (412^\\a)-384(%r8),%ymm2\nzi 0,5,5\nzj 8,5,1\nqc (404^\\a)-384(%r8),%ymm5\nzi 4,2,8\n"
+"zi 15,2,2\nzi 11,5,13\nzi 0,5,5\nzj 8,5,7\nqc (340^\\a)-384(%r8),%ymm8\nzi 0,8,5\n"
+"zj 2,13,9\nqc (348^\\a)-384(%r8),%ymm2\nzi 15,2,13\nzi 11,8,8\nzj 13,8,6\nqf 32^\\b(%rsi),%ymm13\n"
+"qc (276^\\a)-384(%r8),%ymm8\nzi 0,8,0\nzi 4,2,2\nzi 11,8,8\nqc (284^\\a)-384(%r8),%ymm11\nzj 2,5,14\n"
+"zi 15,11,2\nzi 4,11,4\nqc (500^\\a)-384(%r8),%ymm5\nqf 832^\\b(%rsi),%ymm11\nqf 864^\\b(%rsi),%ymm15\nzj 2,8,12\n"
+"qc (436^\\a)-384(%r8),%ymm2\nzd 5,15,1\nzd 5,11,3\nqf 128^\\b(%rsi),%ymm5\nzj 4,0,10\nzd 2,15,7\n"
+"qc (308^\\a)-384(%r8),%ymm0\nqc (448^\\a)-384(%r8),%ymm4\nqc (372^\\a)-384(%r8),%ymm8\nzd 8,11,6\nzd 8,15,14\nzi 5,4,8\n"
+"zd 2,11,9\nzd 0,11,12\nqc (456^\\a)-384(%r8),%ymm2\nqf 0^\\b(%rsi),%ymm11\nzd 0,15,10\nzi 11,2,0\n"
+"zj 0,8,3\nqf 160^\\b(%rsi),%ymm0\nzi 0,4,4\nqc (392^\\a)-384(%r8),%ymm8\nzi 13,2,2\nzj 2,4,1\n"
+"qc (384^\\a)-384(%r8),%ymm2\nzi 11,8,4\nzi 13,8,8\nzi 5,2,15\nzj 4,15,9\nzi 0,2,2\n"
+"qc (320^\\a)-384(%r8),%ymm4\nzj 8,2,7\nzi 5,4,2\nqc (328^\\a)-384(%r8),%ymm8\nzi 11,8,15\nzi 13,8,8\n"
+"zi 0,4,4\nzj 15,2,6\nqc (256^\\a)-384(%r8),%ymm2\nqc (264^\\a)-384(%r8),%ymm15\nzj 8,4,14\nzi 0,2,0\n"
+"zi 13,15,8\nqf 800^\\b(%rsi),%ymm4\nzi 11,15,11\nzi 5,2,2\nzj 11,2,12\nzj 8,0,10\n"
+"qc (496^\\a)-384(%r8),%ymm0\nqf 768^\\b(%rsi),%ymm2\nqf 960^\\b(%rsi),%ymm5\nqc (432^\\a)-384(%r8),%ymm8\nzd 0,2,3\nzd 0,4,1\n"
+"qc (368^\\a)-384(%r8),%ymm0\nzd 0,2,6\nzd 0,4,14\nqf -96(%rcx),%ymm0\nzd 8,4,7\nqc (508^\\a)-384(%r8),%ymm11\n"
+"qc (304^\\a)-384(%r8),%ymm13\nzd 8,2,9\nzd 13,4,10\nzd 13,2,12\nqf 992^\\b(%rsi),%ymm8\nzd 11,8,1\n"
+"zd 11,5,3\nqf -64(%rcx),%ymm11\nqf %ymm3,448(%rdx)\nqc -24(%rcx),%ymm3\nza 3,0,13\nqf %ymm1,480(%rdx)\n"
+"za 3,11,1\nlea 0x280(%rdi),%rax\nqc (636^\\a)-640(%rax),%ymm3\nzd 3,5,1\nzd 3,8,13\nqc (380^\\a)-384(%r8),%ymm3\n"
+"zd 3,5,6\nzd 3,8,14\nqf %ymm6,320(%rdx)\nqf %ymm14,352(%rdx)\nqc -32(%rcx),%ymm6\nza 6,0,3\n"
+"qc (572^\\a)-640(%rax),%ymm14\nza 6,11,6\nzd 14,5,6\nzd 14,8,3\nqc -16(%rcx),%ymm14\nqc (444^\\a)-384(%r8),%ymm15\n"
+"zd 15,5,9\nzd 15,8,7\nqf %ymm9,384(%rdx)\nqc (700^\\a)-640(%rax),%ymm9\nza 14,11,15\nqf %ymm7,416(%rdx)\n"
+"za 0,14,14\nzd 9,5,15\nzd 9,8,14\nqc (316^\\a)-384(%r8),%ymm7\nzd 7,5,12\nzd 7,8,10\n"
+"qf %ymm12,256(%rdx)\nqc -8(%rcx),%ymm7\nqf %ymm10,288(%rdx)\nqc (624^\\a)-640(%rax),%ymm10\nza 7,11,9\nqc (764^\\a)-640(%rax),%ymm12\n"
+"za 7,0,0\nzd 12,5,9\nzd 12,8,0\nqc (560^\\a)-640(%rax),%ymm5\nzd 10,4,13\nzd 10,2,1\n"
+"zd 5,4,3\nzd 5,2,6\nqc (604^\\a)-640(%rax),%ymm5\nqc (688^\\a)-640(%rax),%ymm7\nzd 7,4,14\nqf 320^\\b(%rsi),%ymm8\n"
+"qc (752^\\a)-640(%rax),%ymm10\nzd 7,2,15\nzd 10,2,9\nzd 10,4,0\nqf 352^\\b(%rsi),%ymm2\nqc (596^\\a)-640(%rax),%ymm4\n"
+"qf 480^\\b(%rsi),%ymm10\nqf 448^\\b(%rsi),%ymm11\nzi 8,5,12\nzi 11,4,7\nzj 7,12,1\nzi 2,5,5\n"
+"qc (660^\\a)-640(%rax),%ymm12\nzi 10,4,4\nzi 11,12,7\nzj 4,5,13\nqc (668^\\a)-640(%rax),%ymm4\nzi 8,4,5\n"
+"zi 2,4,4\nzi 10,12,12\nzj 12,4,14\nqc (532^\\a)-640(%rax),%ymm4\nqc (540^\\a)-640(%rax),%ymm12\nzj 7,5,15\n"
+"zi 8,12,5\nzi 11,4,7\nzj 7,5,6\nqc (724^\\a)-640(%rax),%ymm5\nzi 10,4,4\nqc (732^\\a)-640(%rax),%ymm7\n"
+"zi 2,12,12\nzj 4,12,3\nqc (568^\\a)-640(%rax),%ymm4\nzi 8,7,8\nzi 10,5,10\nzi 11,5,5\n"
+"qf 0^\\b(%rsi),%ymm11\nqc (632^\\a)-640(%rax),%ymm12\nzi 2,7,2\nzj 10,2,0\nzj 5,8,9\nqf 928^\\b(%rsi),%ymm2\n"
+"qf 896^\\b(%rsi),%ymm5\nqc (696^\\a)-640(%rax),%ymm7\nqc (760^\\a)-640(%rax),%ymm10\nzd 7,2,14\nzd 7,5,15\nzd 4,5,6\n"
+"zd 10,5,9\nzd 12,5,1\nzd 12,2,13\nzd 4,2,3\nqf 128^\\b(%rsi),%ymm7\nqc (576^\\a)-640(%rax),%ymm12\n"
+"qc (584^\\a)-640(%rax),%ymm4\nzi 11,4,5\nqf 160^\\b(%rsi),%ymm8\nzd 10,2,0\nzi 8,12,10\nzi 7,12,12\n"
+"qc (648^\\a)-640(%rax),%ymm2\nzj 12,5,1\nqf 32^\\b(%rsi),%ymm5\nzi 5,4,4\nzj 10,4,13\nzi 5,2,4\n"
+"qc (640^\\a)-640(%rax),%ymm10\nzi 8,10,12\nzi 11,2,2\nzj 12,4,14\nzi 7,10,4\nqc (520^\\a)-640(%rax),%ymm10\n"
+"zj 4,2,15\nqc (512^\\a)-640(%rax),%ymm2\nzi 11,10,4\nzi 8,2,12\nzi 7,2,2\nzi 5,10,10\n"
+"zj 12,10,3\nzj 2,4,6\nqc (704^\\a)-640(%rax),%ymm2\nqc (712^\\a)-640(%rax),%ymm10\nzi 11,10,11\nzi 5,10,5\n"
+"zi 7,2,7\nzj 7,11,9\nqc (672^\\a)-640(%rax),%ymm4\nzi 8,2,2\nqc (616^\\a)-640(%rax),%ymm7\nqf 640^\\b(%rsi),%ymm10\n"
+"qf 672^\\b(%rsi),%ymm11\nqc (552^\\a)-640(%rax),%ymm12\nzj 2,5,0\nzd 7,10,1\nqf 544^\\b(%rsi),%ymm2\nqc (736^\\a)-640(%rax),%ymm5\n"
+"zd 7,11,13\nqc (744^\\a)-640(%rax),%ymm7\nqc (680^\\a)-640(%rax),%ymm8\nzd 12,11,3\nzd 12,10,6\nzd 8,11,14\n"
+"qc (608^\\a)-640(%rax),%ymm12\nzd 7,11,0\nzd 8,10,15\nzd 7,10,9\nqf 64^\\b(%rsi),%ymm7\nqc (544^\\a)-640(%rax),%ymm8\n"
+"qf 512^\\b(%rsi),%ymm10\nqf 192^\\b(%rsi),%ymm11\nzd 12,10,1\nzd 12,2,13\nzd 4,10,15\nzd 5,10,9\n"
+"zd 4,2,14\nqf 96^\\b(%rsi),%ymm4\nzd 8,10,6\nzd 8,2,3\nqc (588^\\a)-640(%rax),%ymm8\nzi 7,8,10\n"
+"zd 5,2,0\nqf 224^\\b(%rsi),%ymm2\nzi 4,8,5\nqc (580^\\a)-640(%rax),%ymm12\nzi 11,12,8\nzj 10,8,1\n"
+"qc (652^\\a)-640(%rax),%ymm8\nzi 2,12,12\nzj 5,12,13\nqc (644^\\a)-640(%rax),%ymm5\nzi 2,5,12\nzi 4,8,10\n"
+"zi 7,8,8\nzi 11,5,5\nzj 10,12,14\nqc (516^\\a)-640(%rax),%ymm12\nzi 2,12,10\nzi 11,12,12\n"
+"zj 8,5,15\nqc (524^\\a)-640(%rax),%ymm5\nzi 7,5,8\nzj 8,12,6\nqc (708^\\a)-640(%rax),%ymm8\nzi 4,5,5\n"
+"qc (692^\\a)-640(%rax),%ymm12\nzi 2,8,2\nzi 11,8,8\nzj 5,10,3\nqc (716^\\a)-640(%rax),%ymm5\nzi 7,5,7\n"
+"qc (628^\\a)-640(%rax),%ymm10\nqf 832^\\b(%rsi),%ymm11\nzi 4,5,4\nqf 864^\\b(%rsi),%ymm5\nzj 7,8,9\nqf 288^\\b(%rsi),%ymm7\n"
+"zd 10,5,13\nzj 4,2,0\nzd 12,5,14\nzd 10,11,1\nqf 384^\\b(%rsi),%ymm2\nqc (564^\\a)-640(%rax),%ymm4\n"
+"qc (592^\\a)-640(%rax),%ymm8\nzd 4,11,6\nzd 12,11,15\nqc (756^\\a)-640(%rax),%ymm10\nzd 10,11,9\nqc (600^\\a)-640(%rax),%ymm11\n"
+"zi 2,8,12\nzd 4,5,3\nqf 256^\\b(%rsi),%ymm4\nzd 10,5,0\nzi 4,11,10\nzj 10,12,1\n"
+"qf 416^\\b(%rsi),%ymm10\nqc (664^\\a)-640(%rax),%ymm12\nzi 7,11,5\nzi 10,8,8\nzj 5,8,13\nzi 4,12,5\n"
+"zi 7,12,8\nqc (656^\\a)-640(%rax),%ymm12\nzi 2,12,11\nzj 5,11,15\nzi 10,12,5\nqc (528^\\a)-640(%rax),%ymm12\n"
+"zj 8,5,14\nzi 2,12,5\nqc (536^\\a)-640(%rax),%ymm8\nzi 4,8,11\nzj 11,5,6\nzi 10,12,5\n"
+"zi 7,8,8\nqc (720^\\a)-640(%rax),%ymm12\nzi 10,12,10\nzj 8,5,3\nqc (728^\\a)-640(%rax),%ymm5\nzi 7,5,7\n"
+"zi 4,5,4\nzi 2,12,5\nqf 608^\\b(%rsi),%ymm2\nzj 4,5,9\nzj 7,10,0\nqf 576^\\b(%rsi),%ymm4\n"
+"qc (612^\\a)-640(%rax),%ymm5\nqf 704^\\b(%rsi),%ymm7\nqc (676^\\a)-640(%rax),%ymm10\nzd 5,2,13\nqc (548^\\a)-640(%rax),%ymm8\nzd 10,2,14\n"
+"zd 8,4,6\nzd 8,2,3\nqf -64(%rcx),%ymm8\nqc (620^\\a)-640(%rax),%ymm11\nzd 10,4,15\nqc (740^\\a)-640(%rax),%ymm10\n"
+"zd 10,2,0\nzd 10,4,9\nqf 736^\\b(%rsi),%ymm10\nzd 11,10,13\nzd 11,7,1\nqc 768(%rdx),%ymm11\n"
+"zd 5,4,1\nqf %ymm13,608(%rdx)\nqf -96(%rcx),%ymm5\nqc (556^\\a)-640(%rax),%ymm12\nlea 0x380(%rdi),%r8\nqc (812^\\a)-896(%r8),%ymm13\n"
+"qf %ymm1,576(%rdx)\nza 8,11,1\nza 5,11,11\nzd 13,10,11\nzd 13,7,1\nzd 12,10,3\n"
+"zd 12,7,6\nqf %ymm3,544(%rdx)\nqc 792(%rdx),%ymm3\nqc (1004^\\a)-896(%r8),%ymm13\nza 3,8,12\nza 3,5,3\n"
+"qf %ymm6,512(%rdx)\nzd 13,7,12\nzd 13,10,3\nqc 784(%rdx),%ymm6\nqc (684^\\a)-640(%rax),%ymm13\nzd 13,7,15\n"
+"zd 13,10,14\nqf %ymm15,640(%rdx)\nqf %ymm14,672(%rdx)\nqc (940^\\a)-896(%r8),%ymm13\nza 6,8,14\nza 6,5,6\n"
+"zd 13,7,14\nzd 13,10,6\nqc (748^\\a)-640(%rax),%ymm13\nzd 13,7,9\nzd 13,10,0\nqf %ymm9,704(%rdx)\n"
+"qc 776(%rdx),%ymm9\nqf %ymm0,736(%rdx)\nza 8,9,0\nqc (932^\\a)-896(%r8),%ymm8\nzd 8,4,14\nzd 8,2,6\n"
+"qc (876^\\a)-896(%r8),%ymm13\nqc (804^\\a)-896(%r8),%ymm8\nza 5,9,5\nzd 13,10,5\nzd 13,7,0\nzd 8,4,1\n"
+"zd 8,2,11\nqc (996^\\a)-896(%r8),%ymm7\nzd 7,2,3\nqf 128^\\b(%rsi),%ymm8\nqc (868^\\a)-896(%r8),%ymm9\nzd 7,4,12\n"
+"qf 160^\\b(%rsi),%ymm7\nqc (768^\\a)-896(%r8),%ymm10\nzd 9,2,5\nzd 9,4,0\nqc (776^\\a)-896(%r8),%ymm2\nqf 32^\\b(%rsi),%ymm4\n"
+"zi 8,10,9\nqf 0^\\b(%rsi),%ymm13\nzi 13,2,15\nzj 15,9,1\nzi 7,10,9\nqc (904^\\a)-896(%r8),%ymm10\n"
+"zi 4,2,2\nqc (896^\\a)-896(%r8),%ymm15\nzj 2,9,11\nzi 4,10,2\nzi 13,10,9\nzi 7,15,10\n"
+"zi 8,15,15\nzj 2,10,6\nzj 9,15,14\nqc (968^\\a)-896(%r8),%ymm2\nqc (960^\\a)-896(%r8),%ymm9\nzi 8,9,10\n"
+"zi 13,2,15\nzj 15,10,12\nqc (840^\\a)-896(%r8),%ymm10\nzi 4,2,2\nqc (832^\\a)-896(%r8),%ymm15\nzi 7,9,9\n"
+"zj 2,9,3\nzi 7,15,2\nqc (1016^\\a)-896(%r8),%ymm7\nzi 4,10,4\nzi 13,10,9\nqf 256^\\b(%rsi),%ymm10\n"
+"zi 8,15,8\nqf 928^\\b(%rsi),%ymm13\nzj 4,2,5\nzj 9,8,0\nqc (824^\\a)-896(%r8),%ymm2\nqf 896^\\b(%rsi),%ymm4\n"
+"qc (952^\\a)-896(%r8),%ymm8\nqf 384^\\b(%rsi),%ymm9\nzd 2,4,1\nzd 8,4,14\nzd 2,13,11\nzd 7,13,3\n"
+"qc (888^\\a)-896(%r8),%ymm2\nqc (784^\\a)-896(%r8),%ymm15\nzd 8,13,6\nzd 7,4,12\nzd 2,13,5\nqc (792^\\a)-896(%r8),%ymm7\n"
+"qf 416^\\b(%rsi),%ymm8\nzd 2,4,0\nzi 10,7,2\nzi 8,15,4\nzi 9,15,13\nqc (920^\\a)-896(%r8),%ymm15\n"
+"zj 13,2,1\nqf 288^\\b(%rsi),%ymm2\nzi 2,7,7\nzj 4,7,11\nzi 2,15,4\nqc (912^\\a)-896(%r8),%ymm7\n"
+"zi 8,7,13\nzi 10,15,15\nzj 13,4,6\nzi 9,7,4\nqc (984^\\a)-896(%r8),%ymm7\nzj 4,15,14\n"
+"qc (976^\\a)-896(%r8),%ymm4\nzi 10,7,13\nzi 9,4,15\nzi 8,4,4\nzi 2,7,7\nzj 15,13,12\n"
+"qc (848^\\a)-896(%r8),%ymm13\nqc (856^\\a)-896(%r8),%ymm15\nzj 4,7,3\nzi 10,15,4\nzi 8,13,7\nzi 9,13,8\n"
+"zi 2,15,2\nzj 8,4,0\nqf 960^\\b(%rsi),%ymm10\nqc (828^\\a)-896(%r8),%ymm4\nqc (1008^\\a)-896(%r8),%ymm8\nqf 992^\\b(%rsi),%ymm9\n"
+"zd 4,10,1\nqc (1020^\\a)-896(%r8),%ymm13\nqf 192^\\b(%rsi),%ymm15\nzj 7,2,5\nqc (956^\\a)-896(%r8),%ymm2\nzd 13,10,12\n"
+"zd 13,9,3\nqf 800^\\b(%rsi),%ymm13\nqc (892^\\a)-896(%r8),%ymm7\nzd 4,9,11\nzd 2,9,6\nqc (816^\\a)-896(%r8),%ymm4\n"
+"zd 7,9,5\nqc (880^\\a)-896(%r8),%ymm9\nzd 7,10,0\nzd 2,10,14\nqc (944^\\a)-896(%r8),%ymm2\nqf 768^\\b(%rsi),%ymm7\n"
+"qf 64^\\b(%rsi),%ymm10\nzd 4,7,1\nzd 2,13,6\nzd 4,13,11\nqf 224^\\b(%rsi),%ymm4\nzd 8,7,12\n"
+"zd 2,7,14\nzd 8,13,3\nzd 9,7,0\nqc (772^\\a)-896(%r8),%ymm2\nzi 15,2,7\nzd 9,13,5\n"
+"qf 96^\\b(%rsi),%ymm8\nqc (780^\\a)-896(%r8),%ymm9\nzi 4,2,2\nzi 10,9,13\nzj 7,13,1\nqc (900^\\a)-896(%r8),%ymm7\n"
+"zi 8,9,9\nzj 2,9,11\nqc (908^\\a)-896(%r8),%ymm2\nzi 4,7,9\nzi 15,7,7\nzi 8,2,13\n"
+"zj 9,13,6\nqc (972^\\a)-896(%r8),%ymm9\nzi 10,9,13\nzi 8,9,9\nzi 10,2,2\nzj 7,2,14\n"
+"qc (964^\\a)-896(%r8),%ymm2\nzi 15,2,7\nzj 7,13,12\nqc (844^\\a)-896(%r8),%ymm13\nzi 4,2,2\nzi 10,13,10\n"
+"zj 2,9,3\nqc (936^\\a)-896(%r8),%ymm2\nqc (836^\\a)-896(%r8),%ymm7\nzi 8,13,8\nqf 640^\\b(%rsi),%ymm9\nqc (808^\\a)-896(%r8),%ymm13\n"
+"zi 15,7,15\nzi 4,7,4\nqf 672^\\b(%rsi),%ymm7\nzj 15,10,0\nqf 352^\\b(%rsi),%ymm10\nqf 448^\\b(%rsi),%ymm15\n"
+"zj 4,8,5\nzd 13,7,11\nzd 13,9,1\nzd 2,7,6\nqc (872^\\a)-896(%r8),%ymm4\nqc (788^\\a)-896(%r8),%ymm8\n"
+"qc (1000^\\a)-896(%r8),%ymm13\nzd 13,9,12\nzd 2,9,14\nzi 15,8,2\nzd 13,7,3\nzd 4,9,0\n"
+"qc (796^\\a)-896(%r8),%ymm9\nqf 320^\\b(%rsi),%ymm13\nzd 4,7,5\nzi 13,9,4\nzi 10,9,7\nqf 480^\\b(%rsi),%ymm9\n"
+"zj 4,2,1\nqc (924^\\a)-896(%r8),%ymm2\nzi 9,8,4\nzj 7,4,11\nzi 13,2,7\nzi 10,2,8\n"
+"qc (916^\\a)-896(%r8),%ymm2\nzi 15,2,4\nzj 7,4,14\nzi 9,2,7\nqc (980^\\a)-896(%r8),%ymm2\nzj 8,7,6\n"
+"zi 15,2,7\nqc (988^\\a)-896(%r8),%ymm8\nzi 9,2,2\nzi 10,8,4\nzi 13,8,8\nzj 8,7,12\n"
+"qc (852^\\a)-896(%r8),%ymm7\nqc (860^\\a)-896(%r8),%ymm8\nzj 4,2,3\nzi 10,8,2\nzi 9,7,4\nzi 13,8,8\n"
+"zi 15,7,7\nqf 864^\\b(%rsi),%ymm9\nqc (820^\\a)-896(%r8),%ymm10\nqf 832^\\b(%rsi),%ymm13\nqc (948^\\a)-896(%r8),%ymm15\nzj 8,7,0\n"
+"zj 2,4,5\nzd 10,9,11\nzd 10,13,1\nzd 15,13,14\nzd 15,9,6\nqc (1012^\\a)-896(%r8),%ymm7\n"
+"qc (884^\\a)-896(%r8),%ymm4\nzd 7,13,12\nqf 544^\\b(%rsi),%ymm8\nzd 4,13,0\nzd 4,9,5\nqc (992^\\a)-896(%r8),%ymm4\n"
+"qc (800^\\a)-896(%r8),%ymm10\nzd 10,8,11\nzd 7,9,3\nqf 512^\\b(%rsi),%ymm7\nqc (928^\\a)-896(%r8),%ymm9\nzd 10,7,1\n"
+"zd 4,8,3\nqf %ymm11,800(%rdx)\nzd 9,7,14\nqc (864^\\a)-896(%r8),%ymm2\nzd 2,8,5\nzd 2,7,0\n"
+"qf %ymm5,-96(%rcx)\nzd 4,7,12\nzd 9,8,6\nqf %ymm0,-128(%rcx)\nqf %ymm12,(%rcx)\nqf %ymm14,-64(%rcx)\n"
+"qf %ymm1,768(%rdx)\nqf %ymm3,32(%rcx)\nqf %ymm6,-32(%rcx)\nvzeroupper\nret\n.endm\n"
+"movl %esi,%eax\nxorl %edi,%eax\ntestb $32,%al\njne .Lodd\nqz 0,0\n.p2align 6\n"
+".Lodd: qz 32,512\n.Lretry:\nmovl $16,%ecx\nmovl $16,%r8d\nmovl $16,%r9d\nvzeroupper\n"
+"jmp td16_wide\n.p2align 5\n.Llower: .fill 8,4,0x30000000\n.Ltop: .fill 8,4,0x40000000\n.purgem qa\n.purgem qb\n"
+".purgem qc\n.purgem qd\n.purgem qe\n.purgem qf\n.purgem qg\n.purgem qh\n"
+".purgem qi\n.purgem qj\n.purgem za\n.purgem zd\n.purgem zi\n.purgem zj\n"
+".purgem qz\n.size challenge_gemm,.-challenge_gemm\n"
+);
+#endif

@@ -1,0 +1,31 @@
+name: calibrate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-latest, ubuntu-24.04]
+        slot: [1, 2, 3]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check processor
+        id: cpu
+        run: |
+          lscpu | tee lscpu.txt
+          if grep -qE "EPYC 7[0-9]{2}3" lscpu.txt; then echo zen3=1 >> "$GITHUB_OUTPUT"; else echo "Not Zen 3, skipping"; fi
+      - name: Time kernels
+        if: steps.cpu.outputs.zen3 == '1'
+        run: |
+          python3 run.py --cpu 0
+          rm -rf out/build && cp lscpu.txt out/
+      - uses: actions/upload-artifact@v4
+        if: steps.cpu.outputs.zen3 == '1'
+        with:
+          name: zen3-${{ matrix.image }}-${{ matrix.slot }}
+          path: out

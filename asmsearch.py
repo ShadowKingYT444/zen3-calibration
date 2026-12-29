@@ -134,7 +134,7 @@ def mutate(L,I,reg_,rng):
     return L,I,'; '.join(log)
 if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='+');a.add_argument('--seconds',type=float,default=85);a.add_argument('--seed',type=int,default=1)
-    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a.add_argument('--layout',action='store_true');a.add_argument('--timer',default='duel');a=a.parse_args();LAYOUT=a.layout
+    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a.add_argument('--layout',action='store_true');a.add_argument('--timer',default='duel');a.add_argument('--drift',action='store_true');a=a.parse_args();LAYOUT=a.layout
     P=pathlib.Path(__file__).resolve().parent;O=pathlib.Path(a.out).resolve();B=O/'build';B.mkdir(parents=True,exist_ok=True)
     F=['cc','-O3','-march=native','-ffast-math','-fno-math-errno','-funroll-loops','-fPIC']
     sp.run(['cc','-O2',P/'duelmany.c','-o',B/'duel','-ldl','-lm'],check=True)
@@ -172,7 +172,7 @@ if __name__=='__main__':
         b,f=job.split(':');b=int(b);rng=random.Random(a.seed*1000+b);T=time.time()
         pre=B/f'{b}_base.so';s=sp.run([*F,'-S',P/f,'-o','-'],check=True,capture_output=True,text=True).stdout
         L,I,regs=load(s);assert build((L,pre));al=len(regs);regs=executed(L,regs,b,pre);cur=pre;n=valid=0;steps=[];seed=a.seed*1000000+b*1000;pairs={256:12,512:8,1024:5}.get(b,16);k=40
-        print(b,f,'regions',al,'executed',len(regs),'instructions',sum(map(len,regs)),flush=True);seen=set()
+        best=(L,I,cur);nd=na=back=0;print(b,f,'regions',al,'executed',len(regs),'instructions',sum(map(len,regs)),flush=True);seen=set()
         while time.time()-T<a.seconds:
             batch=[]
             while len(batch)<k:
@@ -188,7 +188,20 @@ if __name__=='__main__':
                     for _ in range(2): seed+=1;y.append(duel(b,pairs*3,seed,cur,[q[3]])[0])
                     if all(v[0] and v[1]>.06 and v[2]>=.65*v[3] for v in y):
                         L,I=q[0],q[1];new=B/f'{b}_best{len(steps)}.so';build((L,new));cur=new;steps.append((round(time.time()-T),round(z[1],3),[round(v[1],3) for v in y],q[2]));print(b,steps[-1],flush=True);break
+            if a.drift and good:
+                # Neutral walk: take a step that is not measurably slower, compare with the best version every eighth step.
+                c=[q for z,q in zip(r,good) if z[0] and z[1]>-.03 and q[3].exists() and q[0] is not L]
+                if c:
+                    q=rng.choice(c);seed+=1;y=duel(b,pairs*2,seed,cur,[q[3]])[0]
+                    if y[0] and y[1]>-.03: L,I=q[0],q[1];new=B/f'{b}_walk{nd%2}_{nd}.so';build((L,new));cur=new;nd+=1;na+=1
+                if na>=8:
+                    na=0;y=[]
+                    for _ in range(4): seed+=1;y.append(duel(b,pairs*3,seed,best[2],[cur])[0])
+                    m=sorted(v[1] for v in y);v=(m[1]+m[2])/2
+                    if all(z[0] for z in y) and v>.1 and m[0]>.02: best=(L,I,cur);steps.append((round(time.time()-T),round(v,3),[round(z,3) for z in m],f'walk {nd}'));print(b,steps[-1],flush=True)
+                    elif not all(z[0] for z in y) or v<-.08: L,I,cur=best;back+=1
             for q in batch: q[3].unlink(missing_ok=True)
+        if a.drift: L,I,cur=best;print('walk steps',nd,'returns',back,flush=True)
         hold=[duel(b,pairs*3,seed+100+i,pre,[cur])[0] for i in range(7)] if steps else [];null=[duel(b,pairs*3,seed+200+i,pre,[pre])[0][1] for i in range(5)]
         (O/f'best_{b}.s').write_text('\n'.join(L));res.append(dict(board=b,base=f,tried=n,valid=valid,steps=steps,holdout=hold,null=null));print(json.dumps(res[-1])[:1500],flush=True)
         json.dump(res,open(O/'search.json','w'),indent=1)

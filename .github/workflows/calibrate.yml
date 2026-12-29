@@ -67,6 +67,7 @@ jobs:
             judgelike) python3 asmsearch.py --timer multi --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             layout) python3 asmsearch.py --layout --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             any) python3 versus.py --any --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            leaf.py) python3 leaf.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             thp.py) python3 thp.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             place.py) python3 align.py --modes 0,512,1024,1536,2048,2560,3072,3584 --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             align.py) python3 align.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;

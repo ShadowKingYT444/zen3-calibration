@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 typedef void (*gemm)(const float*,const float*,float*,int,int,int);
@@ -21,6 +22,7 @@ int main(int c,char**v){
  for(int i=0;i<4;i++){if(posix_memalign((void**)&mm[i],4096,z*4+8192+4096))return 3;mm[i]+=off;}
  a=(float*)mm[0];b=(float*)mm[1];o=(float*)mm[2];r=(float*)mm[3];
 
+ if(getenv("NOHUGE"))for(int i=0;i<4;i++)madvise((void*)((uintptr_t)mm[i]&~4095ul),z*4+4096,MADV_NOHUGEPAGE); /* 4 KB pages for A, B and C unless a kernel asks */
  for(size_t i=0;i<z;i++){a[i]=val();b[i]=val();}
  int any=getenv("ANY")!=0; /* ANY: also time kernels that differ only by rounding, reported as 2 */
  int *ok=calloc(nc,sizeof(int));gemm*f=calloc(nc,sizeof(gemm)),ref=0;

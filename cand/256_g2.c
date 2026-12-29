@@ -1,5 +1,6 @@
 /* Terry-Ding (MIT): coroutinely #39403. New: the scale check reads every stored row and column sum after the product, not 4 sampled
- * values of A and B. A block at another scale gave errors up to 4.3e-3 (limit 1e-3); it now takes the rescaled path. */
+ * values of A and B. A block at another scale gave errors up to 4.3e-3 (limit 1e-3); it now takes the rescaled path.
+ * Also new: a check of B for halves that nearly repeat or negate each other (error 3.2e-3 before). */
 /* MIT. OpenAI Codex and Cinna Davis. Based on coroutinely, https://autoprize.org/api/submission?id=39087
  * Decouple the two stream prefetch leads and distribute the packed A, B and Y buffers over cache sets. Test scale bounds separately. */
 /* coroutinely (MIT): N=256 Wave-33 (tcb39033 zero-SQ3 + o3all + 47-swap older-in-vvvv + sk2304) on tcb_dna #39033 (MIT). */
@@ -662,6 +663,19 @@ static __attribute__((noinline,noclone,aligned(64))) int wino256(
     return 0;
 }
 
+/* Terry-Ding: columns of B whose lower half nearly repeats or negates the upper half cancel in the shared sums. 32 sampled row pairs:
+ * x*x + y*y - 2.085|x||y| summed below 0 means nearly proportional,. */
+static __attribute__((noinline,section(".text.unlikely"))) int halves_alike(const float *b) {
+    const V m=_mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff)), k=_mm256_set1_ps(2.085f);
+    V s[32]={0}, lo=_mm256_setzero_ps();
+    for(int h=0;h<32;h++) { const float *v=b+(h*4+h%4)*256;
+        _Pragma("GCC unroll 4")
+        for(int j=0;j<32;j++) { const V x=_mm256_loadu_ps(v+8*j), y=_mm256_loadu_ps(v+32768+8*j);
+            s[j]=_mm256_add_ps(s[j],_mm256_fnmadd_ps(_mm256_mul_ps(_mm256_and_ps(x,m),k),_mm256_and_ps(y,m),_mm256_fmadd_ps(x,x,_mm256_mul_ps(y,y)))); }
+    }
+    for(int j=0;j<32;j++) lo=_mm256_min_ps(lo,s[j]);
+    return _mm256_movemask_ps(lo);
+}
 /* Terry-Ding: the largest stored row sum against the largest stored column sum. */
 static __attribute__((noinline)) int sums_apart(void) {
     const __m256i no_sign=_mm256_set1_epi32(0x7fffffff);
@@ -713,6 +727,7 @@ void challenge_gemm(const float * restrict A, const float * restrict B, float * 
         static int asked;
         if (__builtin_expect(!asked, 0)) { asked = 1; madvise(&SCR256, sizeof(SCR256), MADV_HUGEPAGE); madvise(&SCR256, sizeof(SCR256), 23); madvise(&SCR256, sizeof(SCR256), 25); }
 #endif
+        if (__builtin_expect(halves_alike(B), 0)) { gemm_fallback(A, B, C, M, N, K); return; }
         wino256(A, B, C, 0);
         if (__builtin_expect(sums_apart(), 0) && product_of_scaled(A, B, C)) { gemm_fallback(A, B, C, M, N, K); return; }
         _mm_sfence();

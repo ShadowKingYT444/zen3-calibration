@@ -757,13 +757,13 @@ return VA(VLU(x),VLU(x + QN)); }
 AI void pk(CF *x,const int k) {if (k!=1&&k!=3&&k!=4) PF1(x);if (k==4||k==6) PF1(x + QN);if (k==3||k==5) PF1(x + Q2);if (k>0&&k<5) PF1(x + Q2 + QN); }
 static struct {float a[1<<20],g[1040],b[1<<20]; } O7 ATT((aligned(2097152)));
 AI void mk(float *restrict d,CF *x,const int k) {for (int i=0;i<QN;++i,x+=2048,d+=QN) for (int j=0;j<QN;j+=16) {pk(x + 3 * 2048 + j,k);const V u=ld(x + j,k),w=ld(x + j + 8,k);VS(d + j,u);VS(d + j + 8,w); }_mm_sfence(); }
-#define MK(k) FN2 void a##k(CF *x) {mk(O7.a,x,k); }FN2 void b##k(CF *x) {mk(O7.b,x,k); }
+#define MK(k) FN2 void ma##k(CF *x) {mk(O7.a,x,k); }FN2 void mb##k(CF *x) {mk(O7.b,x,k); }
 MK(0) MK(1) MK(2) MK(3) MK(4) MK(5) MK(6)
 static int outer(CF *A,CF *B,float *C) {
 #if defined(__linux__) && defined(MADV_HUGEPAGE)
 static int hp;if (!hp) {hp=1;madvise(&O7,sizeof O7,MADV_HUGEPAGE);madvise(&O7,sizeof O7,23);madvise(&O7,sizeof O7,25); }
 #endif
-#define M_(a,b,m,c,d) a##a(A);b##b(B);OM=m;OD=(ptrdiff_t)(d) - (c);if (!kl_outer(O7.a,O7.b,C + (c),0)) return 0;
+#define M_(a,b,m,c,d) ma##a(A);mb##b(B);OM=m;OD=(ptrdiff_t)(d) - (c);if (!kl_outer(O7.a,O7.b,C + (c),0)) return 0;
 M_(2,2,0,0,Q2 + QN) /* (a11 + a22)(b11 + b22): c11 =, c22 = */
 M_(3,0,1,Q2,Q2 + QN) /* (a21 + a22) b11: c21 =, c22 - */
 M_(0,4,2,QN,Q2 + QN) /* a11 (b12 - b22): c12 =, c22 + */

@@ -12,9 +12,10 @@ on:
         default: '1'
       seconds:
         default: '135'
+      slots:
+        default: '[1,2,3]'
 permissions:
   contents: read
-concurrency: calibrate
 jobs:
   accuracy:
     if: inputs.script == 'irregular.py'
@@ -37,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slot: [1, 2, 3]
+        slot: ${{ fromJSON(inputs.slots) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

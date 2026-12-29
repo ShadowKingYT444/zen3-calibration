@@ -17,7 +17,10 @@ static gemm get(const char*p){void*h=dlopen(p,RTLD_NOW|RTLD_LOCAL);gemm f=h?(gem
 static int cmp(const void*a,const void*b){double x=*(double*)a,y=*(double*)b;return (x>y)-(x<y);}
 int main(int c,char**v){
  int n=atoi(v[1]),pairs=atoi(v[2]),nc=c-5;size_t z=(size_t)n*n;st=strtoull(v[3],0,10)*0x9E3779B97F4A7C15ull|1;
- float *a,*b,*o,*r;if(posix_memalign((void**)&a,64,z*4)||posix_memalign((void**)&b,64,z*4)||posix_memalign((void**)&o,64,z*4)||posix_memalign((void**)&r,64,z*4))return 3;
+ float *a,*b,*o,*r;const char*oe=getenv("OFF");size_t off=oe?strtoul(oe,0,10):0;char*mm[4]; /* OFF: byte offset of A, B and C from a page start */
+ for(int i=0;i<4;i++){if(posix_memalign((void**)&mm[i],4096,z*4+8192+4096))return 3;mm[i]+=off;}
+ a=(float*)mm[0];b=(float*)mm[1];o=(float*)mm[2];r=(float*)mm[3];
+
  for(size_t i=0;i<z;i++){a[i]=val();b[i]=val();}
  int any=getenv("ANY")!=0; /* ANY: also time kernels that differ only by rounding, reported as 2 */
  int *ok=calloc(nc,sizeof(int));gemm*f=calloc(nc,sizeof(gemm)),ref=0;

@@ -63,6 +63,7 @@ jobs:
             search.py) python3 search.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             prof.py) python3 prof.py --jobs $JOBS ;;
             asmsearch.py) python3 asmsearch.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            multicheck.py) python3 multicheck.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             layout) python3 asmsearch.py --layout --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             any) python3 versus.py --any --launches 5 --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             thp.py) python3 thp.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;

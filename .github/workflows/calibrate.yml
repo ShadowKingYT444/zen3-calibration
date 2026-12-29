@@ -16,7 +16,24 @@ permissions:
   contents: read
 concurrency: calibrate
 jobs:
+  accuracy:
+    if: inputs.script == 'irregular.py'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          JOBS: ${{ inputs.jobs }}
+        run: python3 irregular.py --jobs $JOBS && rm -rf out/build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: accuracy
+          path: out
+          retention-days: 3
   time:
+    if: inputs.script != 'irregular.py'
     strategy:
       fail-fast: false
       matrix:

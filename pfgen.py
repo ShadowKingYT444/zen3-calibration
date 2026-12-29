@@ -36,6 +36,11 @@ for i,p,l in code:
             add(f'{i}:{b}',[(p+m.start(1),p+m.end(1),b) for m in h if m.group(1)==a])
         add(f'{i}:drop',[(p+m.start(1),p+m.end(1),'(void)') for m in h])
         if len(h)>1: add(f'{i}:half',[(p+m.start(1),p+m.end(1),'(void)') for m in h[1::2]])
+        if 2<=len(h)<=16:
+            for k,m in enumerate(h): add(f'{i}:no{k}',[(p+m.start(1),p+m.end(1),'(void)')])
+        for m in re.finditer(r'\(u \+ (\d)\)',l):
+            for k in (1,2,3,4,6,8):
+                if k!=int(m.group(1)): add(f'{i}:u+{k}',[(p+m.start(1),p+m.end(1),str(k))])
         for m in re.finditer(r'\b([1-9])\s*\*\s*(s|ldc|sc|2048|1024|stride|LDC|LDN)\b',l):
             for k in (1,2,3,4,6,8):
                 if k!=int(m.group(1)): add(f'{i}:{m.group(0)}->{k}',[(p+m.start(1),p+m.end(1),str(k))])

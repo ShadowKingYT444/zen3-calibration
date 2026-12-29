@@ -76,6 +76,7 @@ jobs:
             align.py) python3 align.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             versus.py) python3 versus.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
             run.py) python3 run.py ;;
+            now) python3 field.py --csv now.csv --noprobe --launches 9 --budget 400 --boards "$JOBS" ;;
             *) python3 field.py ;;
           esac
       - name: Trim output

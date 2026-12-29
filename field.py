@@ -3,12 +3,12 @@ import argparse,collections,csv,hashlib,json,os,pathlib,random,shutil,subprocess
 from concurrent.futures import ThreadPoolExecutor
 P=pathlib.Path(__file__).resolve().parent;T0=time.time()
 a=argparse.ArgumentParser();a.add_argument('--cpu',type=int,default=0);a.add_argument('--launches',type=int,default=5)
-a.add_argument('--out',default='out');a.add_argument('--mine',action='store_true');a.add_argument('--budget',type=float,default=330);a=a.parse_args()
+a.add_argument('--out',default='out');a.add_argument('--mine',action='store_true');a.add_argument('--budget',type=float,default=330);a.add_argument('--csv',default='field.csv');a.add_argument('--boards',default='');a.add_argument('--noprobe',action='store_true');a=a.parse_args()
 O=pathlib.Path(a.out).resolve();B=O/'build';B.mkdir(parents=True,exist_ok=True)
 F=['cc','-O3','-march=native','-ffast-math','-fno-math-errno','-funroll-loops','-fPIC','-shared']
 sp.run(['cc','-O2','-march=native',P/'multi.c','-o',B/'multi','-ldl','-lm'],check=True)
 sp.run(['cc','-O3','-march=native','-fno-fast-math','-ffp-contract=off',P/'probe.c','-o',B/'probe','-ldl','-lm'],check=True)
-rows=[r for r in csv.DictReader(open(P/'field.csv')) if not a.mine or r['mine']=='1'];boards=collections.OrderedDict()
+rows=[r for r in csv.DictReader(open(P/a.csv)) if (not a.mine or r['mine']=='1') and (not a.boards or r['board'] in a.boards.split(','))];boards=collections.OrderedDict()
 def build(r):
     c=P/f"field/{r['board']}/{r['id']}.c";assert hashlib.sha256(c.read_bytes()).hexdigest()==r['sha256']
     sp.run([*F,c,'-o',B/f"{r['id']}.so"],check=True,stderr=sp.DEVNULL)
@@ -38,6 +38,7 @@ def probe(r):
     except sp.TimeoutExpired: return [r['board'],r['id'],'timeout','','']
     q=list(csv.reader(t.stdout.splitlines()));f=[z for z in q if int(z[11]) or int(z[-1])]
     return [r['board'],r['id'],t.returncode,len(q),len(f),' '.join(sorted({z[4] for z in f}))]
-with ThreadPoolExecutor(2) as x,open(O/'scale.csv','w') as f:
+if not a.noprobe:
+  with ThreadPoolExecutor(2) as x,open(O/'scale.csv','w') as f:
     v=csv.writer(f);v.writerow('board id status calls failed cases'.split());v.writerows(x.map(probe,sorted(rows,key=lambda r:int(r['board']))))
 print('finished',round(time.time()-T0),'s')

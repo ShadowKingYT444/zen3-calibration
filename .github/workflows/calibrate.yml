@@ -3,8 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       script:
-        description: run.py or field.py
+        description: run.py, field.py, search.py or versus.py
         default: field.py
+      jobs:
+        description: search jobs, board:path separated by spaces
+        default: ''
+      seed:
+        default: '1'
+      seconds:
+        default: '135'
 permissions:
   contents: read
 concurrency: calibrate
@@ -15,7 +22,7 @@ jobs:
       matrix:
         slot: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,7 +34,19 @@ jobs:
           if grep -qE "EPYC 7[0-9]{2}3" lscpu.txt; then echo zen3=1 >> "$GITHUB_OUTPUT"; else echo "Not Zen 3, skipping"; fi
       - name: Time kernels
         if: steps.cpu.outputs.zen3 == '1'
-        run: python3 "${{ inputs.script == 'run.py' && 'run.py' || 'field.py' }}"
+        env:
+          SCRIPT: ${{ inputs.script }}
+          JOBS: ${{ inputs.jobs }}
+          SEED: ${{ inputs.seed }}
+          SECONDS_EACH: ${{ inputs.seconds }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          case "$SCRIPT" in
+            search.py) python3 search.py --seconds "$SECONDS_EACH" --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            versus.py) python3 versus.py --seed "$((SEED*10+SLOT))" --jobs $JOBS ;;
+            run.py) python3 run.py ;;
+            *) python3 field.py ;;
+          esac
       - name: Trim output
         if: always() && steps.cpu.outputs.zen3 == '1'
         run: rm -rf out/build; cp lscpu.txt out/

@@ -90,8 +90,32 @@ def load(text):
     return L,I,out
 def swap_ops(l):
     m=re.match(r'(\s*(?:\{\w+\}\s*)*v\w+\s+)(%\w+)(\s*,\s*)(%\w+)(.*)$',l);return m[1]+m[4]+m[3]+m[2]+m[5]
+LAYOUT=False
+def entries(L,reg_):
+    """Function labels at or above executed code: moving them shifts code without changing any instruction."""
+    f={m[1] for l in L for m in [re.match(r'\s*\.type\s+([\w.]+),\s*@function',l)] if m};out=set()
+    for r in reg_:
+        k=r[0]
+        while k>=0 and not (re.fullmatch(r'(?:\s*\.skip \d+,0xcc\n)?([\w.]+):',L[k].rstrip()) and L[k].split('\n')[-1].rstrip()[:-1] in f): k-=1
+        if k>=0: out.add(k)
+    return sorted(out)
+def layout(L,reg_,rng):
+    L=L[:];log=[]
+    for _ in range(rng.choice((1,1,2,3))):
+        e=entries(L,reg_)
+        if e and rng.random()<.35:
+            k=rng.choice(e);n=rng.choice((0,8,16,24,32,40,48,56))+64*rng.choice((0,0,0,1,2,3,5,8,16,32));L[k]=(f'\t.skip {n},0xcc\n' if n else '')+L[k].split('\n')[-1];log.append(f"entry {L[k].split(chr(10))[-1][:20]} {n}")
+        else:
+            hot=rng.choices(reg_,[len(r) for r in reg_])[0];t=rng.choice(('{disp32} ','{vex3} '))
+            c=[k for k in hot if L[k].strip().lstrip('{').startswith(('v','disp32','vex3')) and (t!='{disp32} ' or re.search(r'-?\d*\(%r',L[k]))]
+            if c:
+                k=rng.choice(c)
+                L[k]=L[k].replace(t,'',1) if t in L[k] else re.sub(r'^(\s*)',r'\1'+t,L[k],count=1);log.append(('~'+t+L[k].strip())[:44])
+    return L,'; '.join(log)
 def mutate(L,I,reg_,rng):
     """One to four legal edits; returns new lines, new info and a log."""
+    if LAYOUT and rng.random()<.8:
+        M,l=layout(L,reg_,rng);return M,I[:],l
     L=L[:];I=I[:];log=[];hot=rng.choices(reg_,[len(r) for r in reg_])[0]
     for _ in range(rng.choice((1,1,1,2,2,3,4))):
         if rng.random()<.7:
@@ -110,7 +134,7 @@ def mutate(L,I,reg_,rng):
     return L,I,'; '.join(log)
 if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--jobs',nargs='+');a.add_argument('--seconds',type=float,default=85);a.add_argument('--seed',type=int,default=1)
-    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a=a.parse_args()
+    a.add_argument('--cpu',default='0');a.add_argument('--out',default='out');a.add_argument('--layout',action='store_true');a=a.parse_args();LAYOUT=a.layout
     P=pathlib.Path(__file__).resolve().parent;O=pathlib.Path(a.out).resolve();B=O/'build';B.mkdir(parents=True,exist_ok=True)
     F=['cc','-O3','-march=native','-ffast-math','-fno-math-errno','-funroll-loops','-fPIC']
     sp.run(['cc','-O2',P/'duelmany.c','-o',B/'duel','-ldl','-lm'],check=True)

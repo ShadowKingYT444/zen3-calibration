@@ -11,6 +11,7 @@ boards={}
 for r in csv.DictReader(open(P/'judge.csv')): boards.setdefault(int(r['board']),[]).append(r['id'])
 cpu=next(l.split(':')[1].strip() for l in open('/proc/cpuinfo') if l.startswith('model name'))
 json.dump(dict(cpu=cpu,cc=sp.check_output(['cc','--version'],text=True).splitlines()[0],flags=F,args=vars(a)),open(O/'meta.json','w'),indent=1)
+acc=csv.writer(open(O/'acc.csv','w'));acc.writerow('board id launch m n k maxerr'.split())
 w=csv.writer(open(O/'raw.csv','w'));w.writerow('board id launch m n k round calls cpu_ns wall_ns ghz'.split())
 for b,ids in boards.items():
     if a.boards and b not in a.boards: continue
@@ -22,5 +23,7 @@ for b,ids in boards.items():
         x=libs[:];random.Random(1000*L+b).shuffle(x)
         t=sp.run(['taskset','-c',str(a.cpu),B/'multi',str(b),str(a.rounds),str(7919*(L+1)+b),str(a.ms),*[s for _,s in x]],text=True,capture_output=True)
         if t.returncode: print('FAILED',b,L,t.returncode,t.stderr[-300:],file=sys.stderr);continue
+        for e in t.stderr.splitlines():
+            if e.startswith('ACC,'): e=e.split(',');acc.writerow([b,x[int(e[1])][0],L,*e[2:]])
         for r in csv.reader(t.stdout.splitlines()[1:]): w.writerow([b,x[int(r[0])][0],L,*r[1:]])
     print('board',b,'done',len(libs),flush=True)

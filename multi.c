@@ -49,6 +49,13 @@ int main(int argc,char**argv){
     printf("%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.4f\n",l,m,n,k,r,calls,u/calls*1e9,w/calls*1e9,g);
    }
   }
+  /* accuracy: one untimed call per library against FP64, inputs still the last round's */
+  double *d=calloc(sc,sizeof*d);
+  for(int i=0;i<m;i++)for(int h=0;h<k;h++){double x=a[(size_t)i*k+h];for(int j=0;j<n;j++)d[(size_t)i*n+j]+=x*(double)b[(size_t)h*n+j];}
+  for(int l=0;l<nl;l++){memset(c,255,sc*4);f[l](a,b,c,m,n,k);double e=0;
+   for(size_t i=0;i<sc;i++){double x=fabs((double)c[i]-d[i]);if(!(x<=e))e=x;}
+   fprintf(stderr,"ACC,%d,%d,%d,%d,%.4g\n",l,m,n,k,e);}
+  free(d);
   fflush(stdout);free(a);free(b);free(c);
  }
  return isfinite(sink)?0:12;

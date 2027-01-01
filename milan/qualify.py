@@ -16,6 +16,7 @@ def main():
  env={**os.environ,'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','PYTHONDONTWRITEBYTECODE':'1'}
  tests={'replay':ROOT/'milan/check/replay.c','uniform':ROOT/'milan/check/uniform.c','probe':ROOT/'probe.c',
         'edges':G/'work/8/sprint29/edges.c','pair16':ROOT/'milan/check/pair16.c','r32':G/'work/32/final31/replay.c'}
+ for test in ('route','sticky','paired64'):tests[test]=ROOT/f'milan/check/{test}.c'
  for name,src in tests.items():
     run([*STRICT,src,'-o',BUILD/name,'-ldl','-lm'])
  fail=[]
@@ -51,6 +52,9 @@ def main():
         step(tag+'-full',[BUILD/'replay',lib,n,seed,'full','both','both'])
         step(tag+'-wide',[BUILD/'replay',lib,n,seed,'wide','both','both'])
         step(tag+'-uniform',[BUILD/'uniform',lib,n,16 if n<=256 else 2,seed,'extended'])
+        if n in (16,32,64):step(tag+'-sticky',[BUILD/'sticky',n,lib])
+        if key in ('n16_f780ae05ff','n16_afd9082ee1','n16_6d5b4287be'):step(tag+'-route',[BUILD/'route',lib])
+        if key in ('n64_fa76ce1871','n64_92fc252c9a'):step(tag+'-paired64',[BUILD/'paired64',lib])
         if n==8:step(tag+'-edges',[BUILD/'edges',lib])
         if key in ('n16_79dbcd8c88','n16_2c03204810'):step(tag+'-pair16',[BUILD/'pair16',lib])
         if key in ('n32_cf6047c2d0','n32_1b63d6e421','n32_08a05a724e'):step(tag+'-r32',[BUILD/'r32',lib])

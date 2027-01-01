@@ -1,0 +1,357 @@
+{
+  "boards": {
+    "0": [
+      "s34309",
+      "s58853",
+      "n0_e2b6fe29cb",
+      "n0_80eab95757"
+    ],
+    "16": [
+      "s29840",
+      "s47096",
+      "n16_f780ae05ff",
+      "n16_8cf3bd8d7e",
+      "n16_bee6d7e98d",
+      "n16_613fc5b444"
+    ],
+    "32": [
+      "s47077",
+      "s54198",
+      "n32_b4798b0367",
+      "n32_664c0d323d"
+    ],
+    "64": [
+      "s47088",
+      "s62378",
+      "s61765",
+      "n64_0f428043e7",
+      "n64_e185e14343"
+    ],
+    "256": [
+      "s47161",
+      "s48039",
+      "s62404",
+      "n256_8fa73d4ed9",
+      "n256_9d4d1185f4",
+      "n256_baed947522",
+      "n256_10d6a8c8e2"
+    ],
+    "1024": [
+      "s29949",
+      "s48498",
+      "n1024_1e3ee666d9",
+      "n1024_9c73c0e11e",
+      "n1024_131aa25457"
+    ]
+  },
+  "files": {
+    "s34309": {
+      "type": "reference",
+      "board": 0,
+      "entry": 34309,
+      "author": "Terry-Ding",
+      "rank": 26,
+      "ratio": 3.1493,
+      "sha256": "9dd86b080720620aeb4337b09069b2b56e4b5fe48fbdf1ed92eec23d584a37f4",
+      "bytes": 63887,
+      "path": "field/0/34309.c"
+    },
+    "s58853": {
+      "type": "reference",
+      "board": 0,
+      "entry": 58853,
+      "author": "Lexovian",
+      "rank": 1,
+      "ratio": 3.2226,
+      "sha256": "f4ceb170d9591ffec5ead19e4b16ee1bd3deb669273a22b5d200d4569a514938",
+      "bytes": 63638,
+      "path": "field/0/58853.c"
+    },
+    "n0_e2b6fe29cb": {
+      "type": "candidate",
+      "board": 0,
+      "author": "Terry-Ding",
+      "variant": "combined",
+      "sha256": "e2b6fe29cb57ee1e0eb290ca9987b789af726f9bd926634c97ad65bff15e9c3c",
+      "bytes": 56092,
+      "path": "milan/src/n0_e2b6fe29cb.c"
+    },
+    "n0_80eab95757": {
+      "type": "candidate",
+      "board": 0,
+      "author": "Terry-Ding",
+      "variant": "thirteen",
+      "sha256": "80eab957579157d373d9e7bb57f57217c29d6855f83dbd062004fe239f59e5df",
+      "bytes": 64220,
+      "path": "milan/src/n0_80eab95757.c"
+    },
+    "s29840": {
+      "type": "reference",
+      "board": 16,
+      "entry": 29840,
+      "author": "Terry-Ding",
+      "rank": 44,
+      "ratio": 4.5182,
+      "sha256": "1692004e57ef72cd8d3d4466678e9469edbe4e67c466a1bd9ac1c1077d7af8b1",
+      "bytes": 58672,
+      "path": "field/16/29840.c"
+    },
+    "s47096": {
+      "type": "reference",
+      "board": 16,
+      "entry": 47096,
+      "author": "Akemi",
+      "rank": 5,
+      "ratio": 4.7588,
+      "sha256": "af49534cb6e44944e61e5d2930f86df567e3bea64d8c2b412e37d444c396fe0e",
+      "bytes": 39826,
+      "path": "field/16/47096.c"
+    },
+    "n16_f780ae05ff": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "f780ae05ffad90ea75e1a3bc49edc7b7c4250a704aadcbb68278c01cf918579b",
+      "bytes": 40909,
+      "path": "milan/src/n16_f780ae05ff.c"
+    },
+    "n16_8cf3bd8d7e": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "8cf3bd8d7e8afa6d5e238c9b2b23a57bee111cf5625245b71e00e87b6aa6c6a3",
+      "bytes": 42371,
+      "path": "milan/src/n16_8cf3bd8d7e.c"
+    },
+    "n16_bee6d7e98d": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "bee6d7e98de1a53dff095f94425515ab86b5b8f1d306047267c5599184c8e57d",
+      "bytes": 41508,
+      "path": "milan/src/n16_bee6d7e98d.c"
+    },
+    "n16_613fc5b444": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "four",
+      "sha256": "613fc5b444644a0a1363b3e3ac833c7dadb3cb547a03549423a86f1a2cc32121",
+      "bytes": 41693,
+      "path": "milan/src/n16_613fc5b444.c"
+    },
+    "s47077": {
+      "type": "reference",
+      "board": 32,
+      "entry": 47077,
+      "author": "Terry-Ding",
+      "rank": 21,
+      "ratio": 2.6217,
+      "sha256": "a6928d12e22a063c5d2c307e5099c9b0009b3bcdc449e3fa9134cee9a97ad19c",
+      "bytes": 60406,
+      "path": "field/32/47077.c"
+    },
+    "s54198": {
+      "type": "reference",
+      "board": 32,
+      "entry": 54198,
+      "author": "Lexovian",
+      "rank": 6,
+      "ratio": 2.6433,
+      "sha256": "469bc5e52e09c367e5f99e8bf62302ba06e71cbc6663012171b0b3da68f1f98a",
+      "bytes": 63663,
+      "path": "field/32/54198.c"
+    },
+    "n32_b4798b0367": {
+      "type": "candidate",
+      "board": 32,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "b4798b0367a73feb9f4bab57e31638e0ca23e71737e53bf428a400cc88fe52f2",
+      "bytes": 20116,
+      "path": "milan/src/n32_b4798b0367.c"
+    },
+    "n32_664c0d323d": {
+      "type": "candidate",
+      "board": 32,
+      "author": "Terry-Ding",
+      "variant": "fused",
+      "sha256": "664c0d323d12cc1ef6163bd5e21bd6311340ba5055cba9afe5ff0d5e85e09e42",
+      "bytes": 63654,
+      "path": "milan/src/n32_664c0d323d.c"
+    },
+    "s47088": {
+      "type": "reference",
+      "board": 64,
+      "entry": 47088,
+      "author": "Terry-Ding",
+      "rank": 21,
+      "ratio": 1.9474,
+      "sha256": "f6952bb2564f6a013c16d82975933712a207a2f0b5fae81977b8360e98cdc6e6",
+      "bytes": 57427,
+      "path": "field/64/47088.c"
+    },
+    "s62378": {
+      "type": "reference",
+      "board": 64,
+      "entry": 62378,
+      "author": "Amaraaa123",
+      "rank": 1,
+      "ratio": 1.998,
+      "sha256": "b0599fecd8212f918bff76235276d9824632c5a9556d1d0a08e96f8fbd8ef422",
+      "bytes": 35141,
+      "path": "field/64/62378.c"
+    },
+    "s61765": {
+      "type": "reference",
+      "board": 64,
+      "entry": 61765,
+      "author": "SohaibAli9",
+      "rank": 6,
+      "ratio": 1.9809,
+      "sha256": "17a8fa2df2e88e8578046aae0b7728ae26fd7c31d106cd2438f699b9b08b61f8",
+      "bytes": 56311,
+      "path": "field/64/61765.c"
+    },
+    "n64_0f428043e7": {
+      "type": "candidate",
+      "board": 64,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "0f428043e740f0600828f1d4d14b59fc7dd73e56b3a0a09edda25095e44462e9",
+      "bytes": 49658,
+      "path": "milan/src/n64_0f428043e7.c"
+    },
+    "n64_e185e14343": {
+      "type": "candidate",
+      "board": 64,
+      "author": "Terry-Ding",
+      "variant": "axes",
+      "sha256": "e185e14343bd49f93beb406a9bd9ca687ee8e98b53e50b975cfc229b3fe60a3f",
+      "bytes": 61519,
+      "path": "milan/src/n64_e185e14343.c"
+    },
+    "s47161": {
+      "type": "reference",
+      "board": 256,
+      "entry": 47161,
+      "author": "Terry-Ding",
+      "rank": 25,
+      "ratio": 1.518,
+      "sha256": "0d1508b686d1cef001613d3b6c9e68edcec3ff4a90d63d6c9dee9490e9a5ccb7",
+      "bytes": 49932,
+      "path": "field/256/47161.c"
+    },
+    "s48039": {
+      "type": "reference",
+      "board": 256,
+      "entry": 48039,
+      "author": "Terry-Ding",
+      "sha256": "2704497b525b57ab6736ac40ba5115f50ef88bd3ae86d698700ffe6f20360854",
+      "bytes": 63619,
+      "path": "cand/256_g8n.c"
+    },
+    "s62404": {
+      "type": "reference",
+      "board": 256,
+      "entry": 62404,
+      "author": "saatvik-viniak",
+      "rank": 11,
+      "ratio": 1.5343,
+      "sha256": "b1f9baa7d3ee08bc1a9f40a2a897f74b49163185ada5b81d27f90787d3848deb",
+      "bytes": 64607,
+      "path": "field/256/62404.c"
+    },
+    "n256_8fa73d4ed9": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "staged",
+      "sha256": "8fa73d4ed9cf338333a8a4fb5bebae044dfabe00cab1a977738876e47b580fd4",
+      "bytes": 64780,
+      "path": "milan/src/n256_8fa73d4ed9.c"
+    },
+    "n256_9d4d1185f4": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "columns",
+      "sha256": "9d4d1185f43396405ef35da08e458262c2ff109609ca03e187a77e7f64e27449",
+      "bytes": 61915,
+      "path": "milan/src/n256_9d4d1185f4.c"
+    },
+    "n256_baed947522": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "spread",
+      "sha256": "baed9475224faa2061d86c053e2b5a68637bf0006e3782d6553d81c192f1dd6b",
+      "bytes": 61332,
+      "path": "milan/src/n256_baed947522.c"
+    },
+    "n256_10d6a8c8e2": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "weighted",
+      "sha256": "10d6a8c8e2ab652b73cab6f9b553f7bb98da098a5002fa50dd7751ad2776115c",
+      "bytes": 63797,
+      "path": "milan/src/n256_10d6a8c8e2.c"
+    },
+    "s29949": {
+      "type": "reference",
+      "board": 1024,
+      "entry": 29949,
+      "author": "Terry-Ding",
+      "rank": 37,
+      "ratio": 1.6301,
+      "sha256": "4ffd76ffab41a0390036263c1af2196d76abaf9f8ae35bab81284a240254c518",
+      "bytes": 55648,
+      "path": "field/1024/29949.c"
+    },
+    "s48498": {
+      "type": "reference",
+      "board": 1024,
+      "entry": 48498,
+      "author": "Terry-Ding",
+      "sha256": "c23ab2b332531c5756b44b8d07954d1e2c4e9668fef47f54e75cb513017a4a72",
+      "bytes": 65291,
+      "path": "cand/1024_p2.c"
+    },
+    "n1024_1e3ee666d9": {
+      "type": "candidate",
+      "board": 1024,
+      "author": "Terry-Ding",
+      "variant": "inpack",
+      "sha256": "1e3ee666d98e420f3479ef3699e76eb2019ae78df324f2d29b3c072068286153",
+      "bytes": 62684,
+      "path": "milan/src/n1024_1e3ee666d9.c"
+    },
+    "n1024_9c73c0e11e": {
+      "type": "candidate",
+      "board": 1024,
+      "author": "Terry-Ding",
+      "variant": "retain",
+      "sha256": "9c73c0e11e010e9decbb00a1bf1e806d765b745d99e40ced2348495835eed55f",
+      "bytes": 62321,
+      "path": "milan/src/n1024_9c73c0e11e.c"
+    },
+    "n1024_131aa25457": {
+      "type": "candidate",
+      "board": 1024,
+      "author": "Terry-Ding",
+      "variant": "stable",
+      "sha256": "131aa2545746b5ceaf12576a276bfabbd553572d280061929ef93afb3b587c99",
+      "bytes": 62256,
+      "path": "milan/src/n1024_131aa25457.c"
+    }
+  },
+  "launches": 4,
+  "blocks": 3,
+  "probe": false,
+  "rounds": {},
+  "tiles": true
+}

@@ -53,7 +53,7 @@ def main():
         step(tag+'-wide',[BUILD/'replay',lib,n,seed,'wide','both','both'])
         step(tag+'-uniform',[BUILD/'uniform',lib,n,16 if n<=256 else 2,seed,'extended'])
         if n in (16,32,64):step(tag+'-sticky',[BUILD/'sticky',n,lib])
-        if key in ('n16_f780ae05ff','n16_afd9082ee1','n16_6d5b4287be'):step(tag+'-route',[BUILD/'route',lib])
+        if key in ('n16_f780ae05ff','n16_afd9082ee1','n16_6d5b4287be','n16_bee6d7e98d','n16_613fc5b444'):step(tag+'-route',[BUILD/'route',lib])
         if key in ('n64_fa76ce1871','n64_92fc252c9a'):step(tag+'-paired64',[BUILD/'paired64',lib])
         if key=='n16_8cf3bd8d7e':step(tag+'-lean16',[BUILD/'lean16',lib])
         for target,cmd in directed_commands(n,lib,item['variant']):step(tag+'-'+target,cmd)

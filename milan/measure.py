@@ -155,9 +155,9 @@ def blocked(board,names,libs,rnd,launch,rounds):
 
 def directed_commands(board,lib,variant):
     tests={16:[('residual16',)],32:[('residue',)],64:[('sub64',)],
-           256:[('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
+           256:[('alternating',4),('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
            512:[('outer7',int(variant not in ('natural','reference'))),('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
-           1024:[('side1024',2,0),('null1024',2,0),('dense',2,0),('coverage',2,0)],
+           1024:[('other1024',2,0),('side1024',2,0),('null1024',2,0),('dense',2,0),('coverage',2,0)],
            2048:[('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
     for test,*args in tests.get(board,[]):
         if test=='residue':
@@ -224,6 +224,21 @@ def main():
         meta['elapsed']=round(time.monotonic()-start,3)
         (OUT/'meta.json').write_text(json.dumps(meta,indent=2))
     save()
+    if data.get('tiles',False):
+        tile=ROOT/'milan/tile'
+        for i in range(3):
+            tid=seed+79811*i
+            tag='smoke' if not i else 'tiles'+str(i)
+            with (OUT/(tag+'.csv')).open('w') as f,(OUT/(tag+'.log')).open('w') as e:
+                job=sp.run(['bash',str(tile/'run.sh'),str(tid),str(32 if i else 2),str(96 if i else 3)],stdout=f,stderr=e,timeout=90)
+            if job.returncode:
+                print(tag,job.returncode,(OUT/(tag+'.log')).read_text()[-450:],flush=True)
+                meta['tile_error']=job.returncode
+                break
+        if 'tile_error' not in meta:
+            result=run([sys.executable,tile/'summarize.py',OUT/'tiles1.csv',OUT/'tiles2.csv'])
+            (OUT/'tiles.txt').write_text(result.stdout)
+        save()
     compiler()
     libs={}
     checks=meta['checks']={}
@@ -272,7 +287,7 @@ def main():
         save()
     meta.update(complete=True,omitted=failed)
     save()
-    if failed:raise SystemExit('Numerical or guard failures: '+','.join(failed))
+    if failed or 'tile_error' in meta:raise SystemExit('Numerical or guard failures: '+','.join(failed))
 
 if __name__=='__main__':
     try:main()

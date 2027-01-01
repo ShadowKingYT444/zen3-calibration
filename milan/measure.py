@@ -157,8 +157,8 @@ def directed_commands(board,lib,variant):
     tests={16:[('residual16',)],32:[('residue',)],64:[('sub64',)],
            256:[('mask256',4),('alternating',4),('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
            512:[('outer7',int(variant not in ('natural','reference'))),('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
-           1024:[('diagonal',2,0),('other1024',2,0),('side1024',2,0),('null1024',2,0),('dense',2,0),('coverage',2,0)],
-           2048:[('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
+           1024:[('corner',2,0),('plainpulse',2,0),('diagonal',2,0),('other1024',2,0),('side1024',2,0),('null1024',2,0),('dense',2,0),('coverage',2,0)],
+           2048:[('pulse5',2,0),('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
     for test,*args in tests.get(board,[]):
         if test=='residue':
             yield test,[sys.executable,'-B',ROOT/'milan/check/residue.py','--require-pass',lib]

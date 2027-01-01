@@ -81,6 +81,8 @@ def record(rows, board, order, base, rounds, tag, seed):
 def compiler():
     for c in ['compare','guard']:
         run([*STRICT,'-DDEFAULT_BLAS=""',H/(c+'.c'),H/'ref64.c','-lm','-ldl','-o',BUILD/c])
+    for c in ['replay','uniform']:
+        run([*STRICT,ROOT/'milan'/'check'/(c+'.c'),'-lm','-ldl','-o',BUILD/c])
     run([*STRICT,ROOT/'probe.c','-lm','-ldl','-o',BUILD/'probe'])
     run(['/usr/bin/cc','-O2','-march=native',ROOT/'multi.c','-ldl','-lm','-o',BUILD/'multi'])
 
@@ -142,7 +144,7 @@ def blocked(board,names,libs,rnd,launch,rounds):
                          cpu_gflops=f/float(x['cpu_ns']),gflops=f/float(x['wall_ns'])))
     record(rows,board,order,names[0],rounds,tag,seed)
 
-def verify(name,board,lib,seed,do_probe):
+def verify(name,board,lib,seed,do_probe,do_replay):
     q=run([BUILD/'guard',lib,board,seed],timeout=25)
     assert 'OK' in q.stdout
     result=dict(guard='pass')
@@ -153,6 +155,12 @@ def verify(name,board,lib,seed,do_probe):
         assert len(rows)==(18 if board else 216)
         bad=[r for r in rows if int(r[-1]) or int(r[11]) or not math.isfinite(float(r[10])) or float(r[10])>1]
         result.update(probes=len(rows),failed=len(bad),cases=sorted(set(r[4] for r in bad)))
+    if do_replay:
+        for label,argv in [('uniform',[lib,board,4 if board<=256 else 1,seed]),('replay',[lib,board,seed,'quick','aligned','ftz'])]:
+            proc=sp.run(list(map(str,[BUILD/label,*argv])),timeout=180,text=True,capture_output=True)
+            (OUT/(name+'.'+label+'.csv')).write_text(proc.stdout)
+            (OUT/(name+'.'+label+'.log')).write_text(proc.stderr)
+            result[label]=proc.returncode
     return result
 
 def main():
@@ -187,11 +195,17 @@ def main():
     libs={}
     checks=meta['checks']={}
     for k,v in data['files'].items():
-        lib=compile_entry(k,ROOT/v['path'],v['type'])
+        try:
+            lib=compile_entry(k,ROOT/v['path'],v['type'])
+        except (sp.SubprocessError, AssertionError) as ex:
+            checks[k]=dict(guard='build failed',reason=str(ex)[:250])
+            print(k,'FAILED',getattr(ex,'stderr','')[-1300:],flush=True)
+            save()
+            continue
         libs[k]=lib
         if v['board']==8 and 'avx' not in meta: meta['avx']=probe_avx(lib)
         try:
-            checks[k]=verify(k,v['board'],lib,rng.randrange(1,2**32),data.get('probe',False) or v['type']=='candidate')
+            checks[k]=verify(k,v['board'],lib,rng.randrange(1,2**32),data.get('probe',False) or v['type']=='candidate',v['type']=='candidate' or v['board']<=128)
         except sp.SubprocessError as ex:
             checks[k]=dict(guard='error',reason=type(ex).__name__,code=getattr(ex,'returncode',None))
         print(k,checks[k],flush=True)
@@ -201,7 +215,7 @@ def main():
     for b,ids in data['boards'].items():
         n=int(b)
         for k in ids:
-            if checks[k]['guard']!='pass' or (checks[k].get('failed') and data['files'][k]['type']=='candidate'):
+            if checks[k]['guard']!='pass' or (any(checks[k].get(t,0) for t in ('failed','uniform','replay')) and data['files'][k]['type']=='candidate'):
                 failed.append(k)
         names=[x for x in ids if x not in failed]
         if ids[0] not in names:continue

@@ -1,0 +1,74 @@
+{
+  "boards": {
+    "2048": [
+      "s30223",
+      "s48504",
+      "n2048_ea8e79f9b6",
+      "n2048_6d03490440",
+      "n2048_10b54d75cd",
+      "n2048_bff15b4573"
+    ]
+  },
+  "files": {
+    "s30223": {
+      "type": "reference",
+      "board": 2048,
+      "entry": 30223,
+      "author": "Terry-Ding",
+      "rank": 41,
+      "ratio": 1.7417,
+      "sha256": "d1eacc878830cbb6b95936e3bf0861c19f6ec2bfe3bf6ad349322976a3162b0f",
+      "bytes": 63246,
+      "path": "field/2048/30223.c"
+    },
+    "s48504": {
+      "type": "reference",
+      "board": 2048,
+      "entry": 48504,
+      "author": "Terry-Ding",
+      "sha256": "913546de95feeb3203816d39070a7c841c0e2638ea51d2792877e64ae707294c",
+      "bytes": 65516,
+      "path": "cand/2048_g2.c"
+    },
+    "n2048_ea8e79f9b6": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "quads",
+      "sha256": "ea8e79f9b6d173b99dd346ba60189724ddb2df4a1cb582e25c28b1c0bef4387c",
+      "bytes": 64475,
+      "path": "milan/src/n2048_ea8e79f9b6.c"
+    },
+    "n2048_6d03490440": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "compact",
+      "sha256": "6d03490440d68a6196c1754919488dafed2f84c1578dff5566b7c83b2d49e583",
+      "bytes": 64284,
+      "path": "milan/src/n2048_6d03490440.c"
+    },
+    "n2048_10b54d75cd": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "ranges",
+      "sha256": "10b54d75cd4122ba8ba3dd651594145c892771c0d235c13d864165b6d21ed4aa",
+      "bytes": 64642,
+      "path": "milan/src/n2048_10b54d75cd.c"
+    },
+    "n2048_bff15b4573": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "coherent",
+      "sha256": "bff15b4573ce8fbec53cd2b19a30dab4c7ac972584c8ad473c8a71abf95f51ff",
+      "bytes": 64854,
+      "path": "milan/src/n2048_bff15b4573.c"
+    }
+  },
+  "launches": 3,
+  "blocks": 2,
+  "probe": false,
+  "rounds": {}
+}

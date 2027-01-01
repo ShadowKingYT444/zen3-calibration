@@ -155,11 +155,23 @@ def blocked(board,names,libs,rnd,launch,rounds):
 
 def directed_commands(board,lib,variant):
     tests={16:[('residual16',)],32:[('residue',)],64:[('sub64',)],
-           256:[('mirror',4),('wash2',4),('mask2',4),('alternating',4),('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
-           512:[('outer7',int(variant not in ('natural','reference'))),('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
+           128:[('paired_gap',)],
+           256:[('late',4),('delay',4),('mirror',4),('wash2',4),('mask2',4),('alternating',4),('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
+           512:[('ladder512',),('upper4',1),('outer7',int(variant not in ('natural','reference'))),('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
            1024:[('corner',2,0),('plainpulse',2,0),('diagonal',2,0),('other1024',2,0),('side1024',2,0),('null1024',2,0),('dense',2,0),('coverage',2,0)],
-           2048:[('spread2048',2,0),('side5',2,0),('side7',2,0),('pulse5',2,0),('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
+           2048:[('attenuated',2,0),('spread2048',2,0),('side5',2,0),('side7',2,0),('pulse5',2,0),('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
     for test,*args in tests.get(board,[]):
+        if test=='paired_gap':
+            exe=BUILD/(test+'_'+lib.stem)
+            run([*STRICT,ROOT/'milan/check/paired_gap.c',lib,'-lm','-o',exe])
+            yield test,[exe]
+            continue
+        if test=='ladder512':
+            exe=BUILD/test
+            if not exe.exists():
+                run([*STRICT,ROOT/'milan/gate/AutoPrize_Round3_Lab/harness/ladder.c','-lm','-ldl','-o',exe])
+            yield test,[exe,board,202618065,lib]
+            continue
         if test=='residue':
             yield test,[sys.executable,'-B',ROOT/'milan/check/residue.py','--require-pass',lib]
             continue
@@ -254,7 +266,7 @@ def main():
         if v['board']==8 and 'avx' not in meta: meta['avx']=probe_avx(lib)
         try:
             checks[k]=verify(k,v['board'],lib,rng.randrange(1,2**32),data.get('probe',False) or v['type']=='candidate',v['type']=='candidate' or v['board']<=128)
-            if v['board'] in (16,32,64) or v['board']>=256:
+            if v['board'] in (16,32,64,128) or v['board']>=256:
                 checks[k]['target']=directed(k,v['board'],lib,v.get('variant','reference'))
         except sp.SubprocessError as ex:
             detail=dict(reason=type(ex).__name__,code=getattr(ex,'returncode',None),step=str(ex.cmd[0]),detail=(getattr(ex,'stderr',None) or '')[-950:])

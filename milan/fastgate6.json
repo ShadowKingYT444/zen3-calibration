@@ -1,0 +1,74 @@
+{
+  "boards": {
+    "256": [
+      "n256_933439ecce",
+      "n256_3c50fb3fc3",
+      "n256_bf11234897",
+      "n256_539b20a81d"
+    ],
+    "512": [
+      "n512_4e9850ea00",
+      "n512_1315efda3f"
+    ]
+  },
+  "files": {
+    "n256_933439ecce": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "upper",
+      "sha256": "933439ecce16bbfa49f946127ee2c63291014c71efbd7f5e4297325e9acbd26b",
+      "bytes": 62708,
+      "path": "milan/src/n256_933439ecce.c"
+    },
+    "n256_3c50fb3fc3": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "pressure",
+      "sha256": "3c50fb3fc3bca4d7459acd3429764d66c57e172a44073f85b003f54bc91f2cfb",
+      "bytes": 64619,
+      "path": "milan/src/n256_3c50fb3fc3.c"
+    },
+    "n256_bf11234897": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "fixquad",
+      "sha256": "bf11234897e30422df205efd4c2d52b7e8d6fc6606d6db515265a7f1ef6cf4b3",
+      "bytes": 63931,
+      "path": "milan/src/n256_bf11234897.c"
+    },
+    "n256_539b20a81d": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "parent",
+      "sha256": "539b20a81d152e77ee164b04794122092da63d3ffac34c7e756f5ed1f6e4404a",
+      "bytes": 63725,
+      "path": "milan/src/n256_539b20a81d.c"
+    },
+    "n512_4e9850ea00": {
+      "type": "candidate",
+      "board": 512,
+      "author": "Terry-Ding",
+      "variant": "classical",
+      "sha256": "4e9850ea00f980d3c0d64f07c04a317726dbbfb1da3c090ed03b7686f901fa1d",
+      "bytes": 60877,
+      "path": "milan/src/n512_4e9850ea00.c"
+    },
+    "n512_1315efda3f": {
+      "type": "candidate",
+      "board": 512,
+      "author": "Terry-Ding",
+      "variant": "seed",
+      "sha256": "1315efda3fa5367eb99dbaeaac5b7b6cfe35e90df7c6d28c77d5c06c57f8b30a",
+      "bytes": 63617,
+      "path": "milan/src/n512_1315efda3f.c"
+    }
+  },
+  "launches": 3,
+  "blocks": 1,
+  "probe": false,
+  "rounds": {}
+}

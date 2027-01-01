@@ -1,0 +1,84 @@
+{
+  "boards": {
+    "256": [
+      "s47161",
+      "s48039",
+      "n256_3c50fb3fc3",
+      "n256_a50ae48a99",
+      "n256_27a6cdc808",
+      "n256_0157e3e62f",
+      "n256_274d0669a4"
+    ]
+  },
+  "files": {
+    "s47161": {
+      "type": "reference",
+      "board": 256,
+      "entry": 47161,
+      "author": "Terry-Ding",
+      "rank": 25,
+      "ratio": 1.518,
+      "sha256": "0d1508b686d1cef001613d3b6c9e68edcec3ff4a90d63d6c9dee9490e9a5ccb7",
+      "bytes": 49932,
+      "path": "field/256/47161.c"
+    },
+    "s48039": {
+      "type": "reference",
+      "board": 256,
+      "entry": 48039,
+      "author": "Terry-Ding",
+      "sha256": "2704497b525b57ab6736ac40ba5115f50ef88bd3ae86d698700ffe6f20360854",
+      "bytes": 63619,
+      "path": "cand/256_g8n.c"
+    },
+    "n256_3c50fb3fc3": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "pressure",
+      "sha256": "3c50fb3fc3bca4d7459acd3429764d66c57e172a44073f85b003f54bc91f2cfb",
+      "bytes": 64619,
+      "path": "milan/src/n256_3c50fb3fc3.c"
+    },
+    "n256_a50ae48a99": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "live",
+      "sha256": "a50ae48a990cc44820494dadbc7c3989a704aef10ace2f588db3e1398dda8afb",
+      "bytes": 63420,
+      "path": "milan/src/n256_a50ae48a99.c"
+    },
+    "n256_27a6cdc808": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "release",
+      "sha256": "27a6cdc80877faf8cb1c8bee878439ad8148d60aac74e31731516cb20cafb58a",
+      "bytes": 64525,
+      "path": "milan/src/n256_27a6cdc808.c"
+    },
+    "n256_0157e3e62f": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "unified",
+      "sha256": "0157e3e62fcc352b342c97b30c1f513510e5336fabeb82a849486e99752544c2",
+      "bytes": 63439,
+      "path": "milan/src/n256_0157e3e62f.c"
+    },
+    "n256_274d0669a4": {
+      "type": "candidate",
+      "board": 256,
+      "author": "Terry-Ding",
+      "variant": "unified_release",
+      "sha256": "274d0669a4beedd1eaa170df3c4ce8d0463cc4744614079788e4df364826e7a5",
+      "bytes": 64544,
+      "path": "milan/src/n256_274d0669a4.c"
+    }
+  },
+  "launches": 6,
+  "blocks": 4,
+  "probe": false,
+  "rounds": {}
+}

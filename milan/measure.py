@@ -154,7 +154,7 @@ def blocked(board,names,libs,rnd,launch,rounds):
 
 def directed(name,board,lib,variant):
     """Log each standalone numerical test separately. Return nonzero if any check fails."""
-    tests={256:[('c22',4),('t4',4),('bridge',),('bias256',)],
+    tests={256:[('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
            512:[('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
            1024:[('dense',2,0),('coverage',2,0)],
            2048:[('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}

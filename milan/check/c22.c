@@ -1,9 +1,13 @@
 /* Terry-Ding MIT. C22 pulses with small S4/T4 and zero signed projections.
    New C22 construction, adapted from work/qa/final31/t4.c and replay.c (MIT).
-   cc -std=c11 -O3 -fno-fast-math -ffp-contract=off c22.c -ldl -lm -o c22
+   cc -std=c11 -O3 -fno-fast-math -ffp-contract=off c22_checked.c -ldl -lm -o c22
    ./c22 ./image.so [families=1] */
 #define main replay_main
+#if __has_include("replay.c")
+#include "replay.c"
+#else
 #include "../../qa/final31/replay.c"
+#endif
 #undef main
 /* In quadrant order, P1=ae, P5=(c+d)(f-e), P7=(a-c)(h-f),
    P6=(c+d-a)(h-f+e). Solve these four equations separately at each
@@ -30,7 +34,7 @@ static void plant(float *x,float *y,int family,int rev){
             v=(quad){-1,1,1,1,r,-r,r,r};
             if(closing){a-=pos;b-=!pos;}
             quad low=tap(a,b);
-            
+
             put(x,y,2*g,v,1);put(x,y,2*g+1,v,closing?-1:1);
             put(x,y,2*g+64,low,t);put(x,y,2*g+65,low,t);
             if(rising){a+=pos;b+=!pos;}
@@ -45,7 +49,7 @@ static void plant(float *x,float *y,int family,int rev){
 static double sq(double x){return x*x;}
 static void forms(const float *x,const float *y,int h,int rev,float *p,float *q){
     float a=x[h],b=x[h+128],c=x[h+256],d=x[h+384];
-    float e=y[h],f=y[h+128],g=y[h+256],j=y[h+384];
+    float e=y[h],f=y[h+256],g=y[h+128],j=y[h+384];
     p[0]=a; q[0]=e; p[1]=d-(a-c); q[1]=j-(f-e);
     p[2]=c+d; q[2]=f-e;
     p[3]=a-c; q[3]=j-f;
@@ -86,8 +90,8 @@ static int run(gemm_t fn,int family,int rev){
     double ea=0,eb=0,sa=0,sb=0;
     for(int h=0;h<128;h++){
         double s2=x[h+256]+(double)x[h+384]-x[h];
-        double t2=y[h]+(double)y[h+384]-y[h+128];
-        ea+=sq(x[h+128]-s2);eb+=sq(y[h+256]-t2);
+        double t2=y[h]+(double)y[h+384]-y[h+256];
+        ea+=sq(x[h+128]-s2);eb+=sq(y[h+128]-t2);
         sa+=sq(s2);sb+=sq(t2);
     }
     assert(amplitude(a,L)==1 && amplitude(b,L)==1);
@@ -100,6 +104,7 @@ static int run(gemm_t fn,int family,int rev){
     int row=r+128,col=s+128,idx=row*N+col;
     assert(gold[idx]>.001);
     double m0=model(x,y,rev,0),m1=model(x,y,rev,1),m2=model(x,y,rev,2);
+    assert(m0==0&&m1==0&&m2==0);
     printf("family=%d C22 S4=%.7g T4=%.7g S2=%.7g T2=%.7g model=%.9g/%.9g/%.9g target=%.15g ",
         family,ea,eb,sa,sb,m0,m1,m2,gold[idx]);
     fflush(stdout);

@@ -144,6 +144,22 @@ def blocked(board,names,libs,rnd,launch,rounds):
                          cpu_gflops=f/float(x['cpu_ns']),gflops=f/float(x['wall_ns'])))
     record(rows,board,order,names[0],rounds,tag,seed)
 
+def directed(name,board,lib,variant):
+    """Log each standalone numerical test separately. Return nonzero if any check fails."""
+    tests={256:[('t4',4),('bridge',),('bias256',)],
+           512:[('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
+           1024:[('dense',2,0),('coverage',2,0)],
+           2048:[('pulse',2,0),('pulse2',1,0)]}
+    fail=[]
+    for test,*args in tests.get(board,[]):
+        exe=BUILD/test
+        if not exe.exists():
+            run([*STRICT,ROOT/'milan'/'check'/(test+'.c'),'-lm','-ldl','-o',exe])
+        result=sp.run([str(exe),str(lib),*map(str,args)],timeout=150,text=True,capture_output=True)
+        (OUT/(name+'.'+test+'.log')).write_text(result.stdout+result.stderr)
+        if result.returncode: fail.append([test,result.returncode])
+    return fail
+
 def verify(name,board,lib,seed,do_probe,do_replay):
     q=run([BUILD/'guard',lib,board,seed],timeout=25)
     assert 'OK' in q.stdout
@@ -206,6 +222,8 @@ def main():
         if v['board']==8 and 'avx' not in meta: meta['avx']=probe_avx(lib)
         try:
             checks[k]=verify(k,v['board'],lib,rng.randrange(1,2**32),data.get('probe',False) or v['type']=='candidate',v['type']=='candidate' or v['board']<=128)
+            if v['board']>=256:
+                checks[k]['target']=directed(k,v['board'],lib,v.get('variant','reference'))
         except sp.SubprocessError as ex:
             checks[k]=dict(guard='error',reason=type(ex).__name__,code=getattr(ex,'returncode',None))
         print(k,checks[k],flush=True)
@@ -215,7 +233,7 @@ def main():
     for b,ids in data['boards'].items():
         n=int(b)
         for k in ids:
-            if checks[k]['guard']!='pass' or (any(checks[k].get(t,0) for t in ('failed','uniform','replay')) and data['files'][k]['type']=='candidate'):
+            if checks[k]['guard']!='pass' or (any(checks[k].get(t,0) for t in ('failed','uniform','replay','target')) and data['files'][k]['type']=='candidate'):
                 failed.append(k)
         names=[x for x in ids if x not in failed]
         if ids[0] not in names:continue

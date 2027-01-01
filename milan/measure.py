@@ -101,7 +101,15 @@ def compile_entry(name, src, kind):
 
 def probe_avx(lib):
     if not shutil.which('gdb'):
-        return 'gdb unavailable'
+        if not shutil.which('lldb'):return 'no installed debugger'
+        # This fixed diagnostic is only for the first, published 8x8 reference.
+        args=['lldb','-b','-O','settings set target.disable-aslr false','-o','breakpoint set --name challenge_gemm','-o','run']
+        for i in range(12):
+            args+=['-o','thread step-inst','-o','disassemble --pc --count 1']
+        try:q=run([*args,'--',BUILD/'guard',lib,8,23569],timeout=25)
+        except (sp.SubprocessError,OSError) as ex:return type(ex).__name__
+        (OUT/'avx2.log').write_text(q.stdout+q.stderr)
+        return next(('LIVE_YMM '+l.strip() for l in q.stdout.splitlines() if '->' in l and 'ymm' in l and ('mulps' in l or 'fmadd' in l)),'unconfirmed')
     # Observe an executed YMM multiply in an independent untimed 8x8 invocation.
     py='''import gdb
 for i in range(900):
@@ -139,22 +147,22 @@ def blocked(board,names,libs,rnd,launch,rounds):
     (OUT/(tag+'.csv')).write_text(q.stdout)
     rows=[]
     for x in csv.DictReader(io.StringIO(q.stdout)):
-        f=2*int(x['m'])*int(x['n'])*int(x['k'])*int(x['calls'])
+        f=2*int(x['m'])*int(x['n'])*int(x['k'])  # multi.c reports nanoseconds per call
         rows.append(dict(M=x['m'],N=x['n'],K=x['k'],id=x['lib'],round=x['round'],
                          cpu_gflops=f/float(x['cpu_ns']),gflops=f/float(x['wall_ns'])))
     record(rows,board,order,names[0],rounds,tag,seed)
 
 def directed(name,board,lib,variant):
     """Log each standalone numerical test separately. Return nonzero if any check fails."""
-    tests={256:[('t4',4),('bridge',),('bias256',)],
-           512:[('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
+    tests={256:[('c22',4),('t4',4),('bridge',),('bias256',)],
+           512:[('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
            1024:[('dense',2,0),('coverage',2,0)],
-           2048:[('pulse',2,0),('pulse2',1,0)]}
+           2048:[('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
     fail=[]
     for test,*args in tests.get(board,[]):
         exe=BUILD/test
         if not exe.exists():
-            run([*STRICT,ROOT/'milan'/'check'/(test+'.c'),'-lm','-ldl','-o',exe])
+            run([*STRICT,'-std=c11',ROOT/'milan'/'check'/(test+'.c'),'-lm','-ldl','-o',exe])
         result=sp.run([str(exe),str(lib),*map(str,args)],timeout=150,text=True,capture_output=True)
         (OUT/(name+'.'+test+'.log')).write_text(result.stdout+result.stderr)
         if result.returncode: fail.append([test,result.returncode])
@@ -225,7 +233,10 @@ def main():
             if v['board']>=256:
                 checks[k]['target']=directed(k,v['board'],lib,v.get('variant','reference'))
         except sp.SubprocessError as ex:
-            checks[k]=dict(guard='error',reason=type(ex).__name__,code=getattr(ex,'returncode',None))
+            detail=dict(reason=type(ex).__name__,code=getattr(ex,'returncode',None),step=str(ex.cmd[0]),detail=(getattr(ex,'stderr',None) or '')[-950:])
+            if k in checks:checks[k]['target']=['incomplete',detail]
+            else:checks[k]=dict(guard='error',**detail)
+            print('NUMERICAL TEST ERROR',detail,flush=True)
         print(k,checks[k],flush=True)
         save()
     groups=[]
@@ -233,7 +244,7 @@ def main():
     for b,ids in data['boards'].items():
         n=int(b)
         for k in ids:
-            if checks[k]['guard']!='pass' or (any(checks[k].get(t,0) for t in ('failed','uniform','replay','target')) and data['files'][k]['type']=='candidate'):
+            if checks[k]['guard']!='pass' or 'incomplete' in checks[k].get('target',[]) or (any(checks[k].get(t,0) for t in ('failed','uniform','replay','target')) and data['files'][k]['type']=='candidate'):
                 failed.append(k)
         names=[x for x in ids if x not in failed]
         if ids[0] not in names:continue

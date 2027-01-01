@@ -60,7 +60,7 @@ jobs:
       fail-fast: false
       matrix:
         slot: ${{ fromJSON(inputs.slots) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.script == 'milan' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

@@ -15,6 +15,7 @@ import shutil
 import statistics
 import subprocess as sp
 import time
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / 'out'
@@ -152,18 +153,26 @@ def blocked(board,names,libs,rnd,launch,rounds):
                          cpu_gflops=f/float(x['cpu_ns']),gflops=f/float(x['wall_ns'])))
     record(rows,board,order,names[0],rounds,tag,seed)
 
-def directed(name,board,lib,variant):
-    """Log each standalone numerical test separately. Return nonzero if any check fails."""
-    tests={256:[('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
-           512:[('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
-           1024:[('dense',2,0),('coverage',2,0)],
+def directed_commands(board,lib,variant):
+    tests={16:[('residual16',)],32:[('residue',)],64:[('sub64',)],
+           256:[('hybrid',4),('dir256',4),('seed',4),('c22',4),('t4',4),('bridge',),('bias256',)],
+           512:[('outer7',int(variant not in ('natural','reference'))),('quarters',int(variant not in ('natural','reference'))),('nullpulse',int(variant not in ('natural','reference'))),('pulse512',int(variant not in ('natural','reference'))),('pulse_fold',int(variant not in ('natural','reference')))],
+           1024:[('null1024',2,0),('dense',2,0),('coverage',2,0)],
            2048:[('pulse',2,0),('pulse2',1,0),('pulse3',1,0),('pulse4',1,0)]}
-    fail=[]
     for test,*args in tests.get(board,[]):
+        if test=='residue':
+            yield test,[sys.executable,'-B',ROOT/'milan/check/residue.py','--require-pass',lib]
+            continue
         exe=BUILD/test
         if not exe.exists():
             run([*STRICT,'-std=c11',ROOT/'milan'/'check'/(test+'.c'),'-lm','-ldl','-o',exe])
-        result=sp.run([str(exe),str(lib),*map(str,args)],timeout=150,text=True,capture_output=True)
+        yield test,[exe,lib,*args]
+
+def directed(name,board,lib,variant):
+    """Run all individual checks and record every failing return code."""
+    fail=[]
+    for test,cmd in directed_commands(board,lib,variant):
+        result=sp.run(list(map(str,cmd)),timeout=150,text=True,capture_output=True)
         (OUT/(name+'.'+test+'.log')).write_text(result.stdout+result.stderr)
         if result.returncode: fail.append([test,result.returncode])
     return fail
@@ -230,7 +239,7 @@ def main():
         if v['board']==8 and 'avx' not in meta: meta['avx']=probe_avx(lib)
         try:
             checks[k]=verify(k,v['board'],lib,rng.randrange(1,2**32),data.get('probe',False) or v['type']=='candidate',v['type']=='candidate' or v['board']<=128)
-            if v['board']>=256:
+            if v['board'] in (16,32,64) or v['board']>=256:
                 checks[k]['target']=directed(k,v['board'],lib,v.get('variant','reference'))
         except sp.SubprocessError as ex:
             detail=dict(reason=type(ex).__name__,code=getattr(ex,'returncode',None),step=str(ex.cmd[0]),detail=(getattr(ex,'stderr',None) or '')[-950:])

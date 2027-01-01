@@ -1,0 +1,82 @@
+{
+  "boards": {
+    "0": [
+      "n0_171ea6299b"
+    ],
+    "16": [
+      "n16_8cf3bd8d7e"
+    ],
+    "32": [
+      "n32_4733a02264"
+    ],
+    "64": [
+      "n64_e185e14343"
+    ],
+    "512": [
+      "n512_ab92adaff1"
+    ],
+    "2048": [
+      "n2048_72417da588"
+    ]
+  },
+  "files": {
+    "n0_171ea6299b": {
+      "type": "candidate",
+      "board": 0,
+      "author": "Terry-Ding",
+      "variant": "difference",
+      "sha256": "171ea6299b928434a1f8f3d249cca9fb3b3324c42c67eb22f7f78408977c95da",
+      "bytes": 59209,
+      "path": "milan/src/n0_171ea6299b.c"
+    },
+    "n16_8cf3bd8d7e": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "8cf3bd8d7e8afa6d5e238c9b2b23a57bee111cf5625245b71e00e87b6aa6c6a3",
+      "bytes": 42371,
+      "path": "milan/src/n16_8cf3bd8d7e.c"
+    },
+    "n32_4733a02264": {
+      "type": "candidate",
+      "board": 32,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "4733a02264470c774d8e963e9a40ffcfb4583a8007b3bbd4aef644df9dd2e904",
+      "bytes": 56695,
+      "path": "milan/src/n32_4733a02264.c"
+    },
+    "n64_e185e14343": {
+      "type": "candidate",
+      "board": 64,
+      "author": "Terry-Ding",
+      "variant": "axes",
+      "sha256": "e185e14343bd49f93beb406a9bd9ca687ee8e98b53e50b975cfc229b3fe60a3f",
+      "bytes": 61519,
+      "path": "milan/src/n64_e185e14343.c"
+    },
+    "n512_ab92adaff1": {
+      "type": "candidate",
+      "board": 512,
+      "author": "Terry-Ding",
+      "variant": "expanded",
+      "sha256": "ab92adaff159afd47d52aa9f03a5147644669e2093ad3d3acc4585e3e2da6019",
+      "bytes": 64059,
+      "path": "milan/src/n512_ab92adaff1.c"
+    },
+    "n2048_72417da588": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "phases",
+      "sha256": "72417da588542ff88e92d334ba01b94f582083c16ebd5fac44bc3d7d4fdb2107",
+      "bytes": 63132,
+      "path": "milan/src/n2048_72417da588.c"
+    }
+  },
+  "launches": 3,
+  "blocks": 1,
+  "probe": false,
+  "rounds": {}
+}

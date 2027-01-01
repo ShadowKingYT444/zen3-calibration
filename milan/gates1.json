@@ -1,0 +1,82 @@
+{
+  "boards": {
+    "0": [
+      "n0_3ab69c05f3"
+    ],
+    "8": [
+      "n8_624c5a8e36"
+    ],
+    "16": [
+      "n16_2c03204810"
+    ],
+    "32": [
+      "n32_cf6047c2d0"
+    ],
+    "64": [
+      "n64_f9513d2c43"
+    ],
+    "128": [
+      "n128_a03ae0aaf5"
+    ]
+  },
+  "files": {
+    "n0_3ab69c05f3": {
+      "type": "candidate",
+      "board": 0,
+      "author": "Terry-Ding",
+      "variant": "fast",
+      "sha256": "3ab69c05f337d5ff233104b344fc5140f7f2170ae7dedd00882c06cf12fe3a35",
+      "bytes": 55588,
+      "path": "milan/src/n0_3ab69c05f3.c"
+    },
+    "n8_624c5a8e36": {
+      "type": "candidate",
+      "board": 8,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "624c5a8e365091cff18e8f95757b58ff58dd08ddc072b0a22f127130ca1b1e93",
+      "bytes": 13121,
+      "path": "milan/src/n8_624c5a8e36.c"
+    },
+    "n16_2c03204810": {
+      "type": "candidate",
+      "board": 16,
+      "author": "Terry-Ding",
+      "variant": "half",
+      "sha256": "2c03204810f904b6d223afa0808e4a0b2d8969e1c017932e6eb0cb645edaf979",
+      "bytes": 54458,
+      "path": "milan/src/n16_2c03204810.c"
+    },
+    "n32_cf6047c2d0": {
+      "type": "candidate",
+      "board": 32,
+      "author": "Terry-Ding",
+      "variant": "delta",
+      "sha256": "cf6047c2d02310a5ed0871b175ab0925732d879a30e857490275173da359ce3f",
+      "bytes": 30397,
+      "path": "milan/src/n32_cf6047c2d0.c"
+    },
+    "n64_f9513d2c43": {
+      "type": "candidate",
+      "board": 64,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "f9513d2c43ee1fe1a38075b357641c9ad3a6b6e5f7bb612ff91d8db059c78c7c",
+      "bytes": 60613,
+      "path": "milan/src/n64_f9513d2c43.c"
+    },
+    "n128_a03ae0aaf5": {
+      "type": "candidate",
+      "board": 128,
+      "author": "Terry-Ding",
+      "variant": "candidate",
+      "sha256": "a03ae0aaf529d263ba8f9fd8a600999cfddf87005af5b653cc3d0bebed74c34f",
+      "bytes": 49518,
+      "path": "milan/src/n128_a03ae0aaf5.c"
+    }
+  },
+  "launches": 3,
+  "blocks": 1,
+  "probe": false,
+  "rounds": {}
+}

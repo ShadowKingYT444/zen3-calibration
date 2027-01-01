@@ -33,8 +33,29 @@ jobs:
           name: accuracy
           path: out
           retention-days: 3
+  qualify:
+    if: inputs.script == 'qualify'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run numerical gates
+        env:
+          PLAN: ${{ inputs.jobs }}
+          SEED: ${{ inputs.seed }}
+        run: python3 -B milan/qualify.py --plan "$PLAN" --seed "$SEED"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification
+          path: |
+            out
+            !out/build
+          retention-days: 3
   time:
-    if: inputs.script != 'irregular.py'
+    if: inputs.script != 'irregular.py' && inputs.script != 'qualify'
     strategy:
       fail-fast: false
       matrix:

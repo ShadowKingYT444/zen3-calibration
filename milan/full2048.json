@@ -1,0 +1,32 @@
+{
+  "boards": {
+    "2048": [
+      "n2048_10b54d75cd",
+      "n2048_81d33dc534"
+    ]
+  },
+  "files": {
+    "n2048_10b54d75cd": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "ranges",
+      "sha256": "10b54d75cd4122ba8ba3dd651594145c892771c0d235c13d864165b6d21ed4aa",
+      "bytes": 64642,
+      "path": "milan/src/n2048_10b54d75cd.c"
+    },
+    "n2048_81d33dc534": {
+      "type": "candidate",
+      "board": 2048,
+      "author": "Terry-Ding",
+      "variant": "coherentv",
+      "sha256": "81d33dc5346b390893ecf5f5cb28b53d7309aa5832f00638a59c7a91bdfdf276",
+      "bytes": 64896,
+      "path": "milan/src/n2048_81d33dc534.c"
+    }
+  },
+  "launches": 3,
+  "blocks": 1,
+  "probe": false,
+  "rounds": {}
+}
